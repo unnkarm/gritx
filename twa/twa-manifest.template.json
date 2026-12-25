@@ -1,0 +1,44 @@
+{
+  "packageId": "xyz.grit.twa",
+  "host": "YOUR-VERCEL-DOMAIN.vercel.app",
+  "name": "GRIT — Body & Mind OS",
+  "launcherName": "GRIT",
+  "display": "standalone",
+  "themeColor": "#0A0A0A",
+  "themeColorDark": "#0A0A0A",
+  "navigationColor": "#0A0A0A",
+  "navigationColorDark": "#0A0A0A",
+  "navigationDividerColor": "#292929",
+  "navigationDividerColorDark": "#292929",
+  "backgroundColor": "#0A0A0A",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://YOUR-VERCEL-DOMAIN.vercel.app/icons/icon-512.png",
+  "maskableIconUrl": "https://YOUR-VERCEL-DOMAIN.vercel.app/icons/icon-maskable-512.png",
+  "monochromeIconUrl": "https://YOUR-VERCEL-DOMAIN.vercel.app/icons/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./twa/android.keystore",
+    "alias": "grit"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "Sleep",
+      "shortName": "Sleep",
+      "url": "/sleep",
+      "chosenIconUrl": "https://YOUR-VERCEL-DOMAIN.vercel.app/icons/icon-192.png"
+    },
+    {
+      "name": "Nutrition",
+      "shortName": "Nutrition",
+      "url": "/nutrition",
+      "chosenIconUrl": "https://YOUR-VERCEL-DOMAIN.vercel.app/icons/icon-192.png"
+    }
+  ],
+  "fallbackType": "customtabs",
+  "enableSiteSettingsShortcut": "true",
+  "isChromeOSOnly": false,
+  "orientation": "portrait"
+}

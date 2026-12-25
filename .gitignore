@@ -1,0 +1,14 @@
+node_modules
+.next
+.next-dev
+out
+twa/*.keystore
+twa/*.apk
+twa/*.aab
+twa/app
+.env
+.env.local
+.env.*.local
+.grit-data
+npm-debug.log*
+tsconfig.tsbuildinfo

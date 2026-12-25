@@ -1,0 +1,727 @@
+import { z } from "zod";
+import { SUPPORTED_SARVAM_LANG_CODES } from "@/lib/ai/sarvam-languages";
+import type { ParsedNaturalLog } from "@/lib/ai/gemini";
+import type { WeeklyReportRecord, WeeklyReportSnapshot } from "@/types/grit";
+
+const SARVAM_BASE_URL = "https://api.sarvam.ai";
+
+export const DEFAULT_SARVAM_LLM_MODEL = "sarvam-105b-conversations";
+export const DEFAULT_SARVAM_STT_MODEL = "saaras:v4";
+export const DEFAULT_SARVAM_TTS_MODEL = "bulbul:v4-flash";
+export const DEFAULT_SARVAM_TTS_SPEAKER = "shubh_enhi_ads";
+export const DEFAULT_SARVAM_TRANSLATE_MODEL = "sarvam-translate:v1";
+
+export function getSarvamConfig() {
+  return {
+    apiKey: process.env.SARVAM_API_KEY?.trim() || "",
+    llmModel: process.env.SARVAM_LLM_MODEL?.trim() || DEFAULT_SARVAM_LLM_MODEL,
+    sttModel: process.env.SARVAM_STT_MODEL?.trim() || DEFAULT_SARVAM_STT_MODEL,
+    ttsModel: process.env.SARVAM_TTS_MODEL?.trim() || DEFAULT_SARVAM_TTS_MODEL,
+    ttsSpeaker: process.env.SARVAM_TTS_SPEAKER?.trim() || DEFAULT_SARVAM_TTS_SPEAKER,
+    translateModel:
+      process.env.SARVAM_TRANSLATE_MODEL?.trim() || DEFAULT_SARVAM_TRANSLATE_MODEL,
+  };
+}
+
+export function isSarvamConfigured(): boolean {
+  return Boolean(process.env.SARVAM_API_KEY?.trim());
+}
+
+export function normalizeSarvamLanguage(code?: string | null): string {
+  if (code && SUPPORTED_SARVAM_LANG_CODES.has(code)) return code;
+  return "en-IN";
+}
+
+function assertApiKey(): string {
+  const { apiKey } = getSarvamConfig();
+  if (!apiKey) {
+    throw new Error(
+      "SARVAM_API_KEY is not configured on the server. Add it to your environment variables to enable the GRIT Voice Agent."
+    );
+  }
+  return apiKey;
+}
+
+const voiceActionSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("water"),
+    summary: z.string(),
+    data: z.object({
+      log_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      amount_ml: z.number().positive().max(10000),
+      beverage_type: z.enum(["water", "tea", "coffee", "electrolytes", "other"]).default("water"),
+      caffeine_mg: z.number().min(0).max(2000).default(0),
+    }),
+  }),
+  z.object({
+    kind: z.literal("sleep"),
+    summary: z.string(),
+    data: z.object({
+      record_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      bedtime: z.string().min(10),
+      wake_time: z.string().min(10),
+      sleep_quality: z.number().int().min(1).max(10).nullable().optional(),
+      notes: z.string().max(2000).nullable().optional(),
+    }),
+  }),
+  z.object({
+    kind: z.literal("activity"),
+    summary: z.string(),
+    data: z.object({
+      activity_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      activity_type: z.enum([
+        "walking",
+        "running",
+        "cycling",
+        "gym",
+        "strength_training",
+        "yoga",
+        "swimming",
+        "sports",
+        "other",
+      ]),
+      title: z.string().max(200).nullable().optional(),
+      duration_minutes: z.number().int().min(0).max(1440),
+      distance_km: z.number().min(0).max(1000).nullable().optional(),
+      steps: z.number().int().min(0).max(200000).nullable().optional(),
+      intensity: z.enum(["low", "moderate", "vigorous", "max"]).default("moderate"),
+      notes: z.string().max(2000).nullable().optional(),
+    }),
+  }),
+  z.object({
+    kind: z.literal("meal"),
+    summary: z.string(),
+    data: z.object({
+      meal_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      category: z.enum(["breakfast", "lunch", "dinner", "snacks", "other"]),
+      title: z.string().max(200).nullable().optional(),
+      items: z
+        .array(
+          z.object({
+            name: z.string().min(1).max(200),
+            quantity: z.number().positive(),
+            unit: z.string().min(1).max(40).default("serving"),
+            calories: z.number().min(0).max(20000),
+            protein_g: z.number().min(0).max(2000).default(0),
+            carbs_g: z.number().min(0).max(2000).default(0),
+            fat_g: z.number().min(0).max(2000).default(0),
+            fibre_g: z.number().min(0).max(1000).nullable().optional(),
+            caffeine_mg: z.number().min(0).max(5000).nullable().optional(),
+            confidence: z.enum(["high", "medium", "low"]).default("medium"),
+          })
+        )
+        .min(1),
+    }),
+  }),
+  z.object({
+    kind: z.literal("mood"),
+    summary: z.string(),
+    data: z.object({
+      log_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      mood_label: z.enum([
+        "happy",
+        "calm",
+        "neutral",
+        "anxious",
+        "stressed",
+        "sad",
+        "frustrated",
+        "motivated",
+        "tired",
+        "other",
+      ]),
+      intensity: z.number().int().min(1).max(10),
+      notes: z.string().max(2000).nullable().optional(),
+    }),
+  }),
+  z.object({
+    kind: z.literal("energy"),
+    summary: z.string(),
+    data: z.object({
+      log_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      level: z.number().int().min(1).max(10),
+      notes: z.string().max(1000).nullable().optional(),
+    }),
+  }),
+  z.object({
+    kind: z.literal("stress"),
+    summary: z.string(),
+    data: z.object({
+      log_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      level: z.number().int().min(1).max(10),
+      explanation: z.string().max(2000).nullable().optional(),
+    }),
+  }),
+  z.object({
+    kind: z.literal("habit"),
+    summary: z.string(),
+    data: z.object({
+      habit_id: z.string().min(1),
+      habit_name: z.string().min(1).max(120),
+      completed_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      status: z.enum(["completed", "skipped", "clear"]).default("completed"),
+    }),
+  }),
+]);
+
+export type VoiceAction = z.infer<typeof voiceActionSchema>;
+
+export interface VoiceAgentTurnResult {
+  reply: string;
+  action: VoiceAction | null;
+  modelUsed: string;
+}
+
+export interface SarvamChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+/** Extract the first valid JSON object from an LLM completion, handling markdown fences. */
+export function extractJsonObject(raw: string): Record<string, unknown> | null {
+  const unfenced = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  const tryParseObject = (candidate: string): Record<string, unknown> | null => {
+    try {
+      const parsed = JSON.parse(candidate);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  };
+
+  let obj = tryParseObject(unfenced);
+  if (!obj) {
+    const start = unfenced.indexOf("{");
+    const end = unfenced.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      obj = tryParseObject(unfenced.slice(start, end + 1));
+    }
+  }
+  return obj;
+}
+
+/** Parse structured JSON returned by sarvam-105b-conversations safely with plain-text fallback. */
+export function parseVoiceAgentResponse(raw: string): { reply: string; action: VoiceAction | null } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { reply: "I did not catch a response. Please try again.", action: null };
+  }
+
+  const obj = extractJsonObject(trimmed);
+  if (!obj) {
+    return { reply: trimmed.replace(/\s+/g, " ").slice(0, 600), action: null };
+  }
+
+  const reply =
+    typeof obj.reply === "string" && obj.reply.trim()
+      ? obj.reply.trim()
+      : "Ready whenever you are.";
+
+  let action: VoiceAction | null = null;
+  if (obj.action && typeof obj.action === "object") {
+    const validated = voiceActionSchema.safeParse(obj.action);
+    if (validated.success) {
+      action = validated.data;
+    }
+  }
+
+  return { reply, action };
+}
+
+export async function transcribeAudioWithSarvam(
+  audio: File,
+  options: { mode?: "transcribe" | "translate" | "verbatim" | "translit" | "codemix"; languageCode?: string } = {}
+): Promise<{
+  transcript: string;
+  language_code: string | null;
+  language_probability: number | null;
+  modelUsed: string;
+}> {
+  const apiKey = assertApiKey();
+  const { sttModel } = getSarvamConfig();
+
+  const form = new FormData();
+  form.append("file", audio, audio.name || "recording.webm");
+  form.append("model", sttModel);
+  form.append("mode", options.mode ?? "codemix");
+  if (options.languageCode && options.languageCode !== "unknown") {
+    form.append("language_code", options.languageCode);
+  }
+
+  const res = await fetch(`${SARVAM_BASE_URL}/speech-to-text`, {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+    },
+    body: form,
+  });
+
+  const payload = (await res.json().catch(() => ({}))) as {
+    transcript?: string;
+    language_code?: string | null;
+    language_probability?: number | null;
+    error?: { message?: string } | string;
+    message?: string;
+  };
+
+  if (!res.ok) {
+    const msg =
+      typeof payload.error === "object"
+        ? payload.error?.message
+        : payload.error || payload.message;
+    throw new Error(msg || `Sarvam STT failed with status ${res.status}.`);
+  }
+
+  return {
+    transcript: (payload.transcript ?? "").trim(),
+    language_code: payload.language_code ?? null,
+    language_probability: payload.language_probability ?? null,
+    modelUsed: sttModel,
+  };
+}
+
+async function callSarvamChat(params: {
+  messages: SarvamChatMessage[];
+  temperature?: number;
+  maxTokens?: number;
+  sessionId?: string;
+}): Promise<{ content: string; modelUsed: string }> {
+  const apiKey = assertApiKey();
+  const { llmModel } = getSarvamConfig();
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${apiKey}`,
+    "Content-Type": "application/json",
+  };
+  if (params.sessionId) {
+    headers["x-session-affinity"] = params.sessionId;
+  }
+
+  const res = await fetch(`${SARVAM_BASE_URL}/v2/chat/completions`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      model: llmModel,
+      messages: params.messages,
+      temperature: params.temperature ?? 0.4,
+      max_tokens: params.maxTokens ?? 450,
+      stream: false,
+    }),
+  });
+
+  const payload = (await res.json().catch(() => ({}))) as {
+    choices?: Array<{ message?: { content?: string } }>;
+    error?: { message?: string } | string;
+    message?: string;
+  };
+
+  if (!res.ok) {
+    const msg =
+      typeof payload.error === "object"
+        ? payload.error?.message
+        : payload.error || payload.message;
+    throw new Error(msg || `Sarvam LLM failed with status ${res.status}.`);
+  }
+
+  return {
+    content: payload.choices?.[0]?.message?.content ?? "",
+    modelUsed: llmModel,
+  };
+}
+
+export async function runSarvamVoiceAgentTurn(params: {
+  message: string;
+  history: Array<{ role: "user" | "assistant"; content: string }>;
+  compactSummary: Record<string, unknown>;
+  currentDateKey: string;
+  timezone: string;
+  languageCode?: string;
+  sessionId?: string;
+}): Promise<VoiceAgentTurnResult> {
+  const targetLang = normalizeSarvamLanguage(params.languageCode);
+
+  const systemPrompt = `You are GRIT, a calm, concise personal fitness and health habit voice coach.
+Strict rules:
+- Speak naturally in 1 to 3 short sentences suitable for text-to-speech playback. No markdown, no bullet lists, no asterisks, no emojis.
+- Respond in the user's selected/detected language (${targetLang}). For English/Hindi/Hinglish/regional Indian languages, sound warm, natural, and idiomatic.
+- Help the user stay consistent with workouts, protein, hydration, sleep recovery, and daily health habits. Celebrate real streaks gently; never shame missed days.
+- GRIT is NOT a medical diagnostic tool. Never diagnose, prescribe, or recommend extreme dieting. Never state correlation as causation.
+- Only cite numbers and habit IDs present in the verified backend tracking summary below. If data is missing or null, state that calmly and plainly.
+- Current local date: ${params.currentDateKey} (timezone: ${params.timezone}).
+
+If the user clearly wants to log something (water, coffee, tea, sleep, workout/activity, meal, mood, energy, stress, or completing a habit), include an "action" object matching one of these shapes so the UI can show a one-tap confirmation card:
+- water: { "kind": "water", "summary": "...", "data": { "log_date": "YYYY-MM-DD", "amount_ml": 250, "beverage_type": "water|tea|coffee|electrolytes|other", "caffeine_mg": 0 } }
+- sleep: { "kind": "sleep", "summary": "...", "data": { "record_date": "YYYY-MM-DD", "bedtime": "ISO-8601", "wake_time": "ISO-8601", "sleep_quality": 1-10|null, "notes": null } }
+- activity: { "kind": "activity", "summary": "...", "data": { "activity_date": "YYYY-MM-DD", "activity_type": "walking|running|cycling|gym|strength_training|yoga|swimming|sports|other", "title": "...", "duration_minutes": 30, "distance_km": null, "steps": null, "intensity": "low|moderate|vigorous|max", "notes": null } }
+- meal: { "kind": "meal", "summary": "...", "data": { "meal_date": "YYYY-MM-DD", "category": "breakfast|lunch|dinner|snacks|other", "title": "...", "items": [{ "name": "...", "quantity": 1, "unit": "serving", "calories": 250, "protein_g": 15, "carbs_g": 20, "fat_g": 8, "confidence": "low|medium|high" }] } }
+- mood: { "kind": "mood", "summary": "...", "data": { "log_date": "YYYY-MM-DD", "mood_label": "happy|calm|neutral|anxious|stressed|sad|frustrated|motivated|tired|other", "intensity": 1-10, "notes": null } }
+- energy: { "kind": "energy", "summary": "...", "data": { "log_date": "YYYY-MM-DD", "level": 1-10, "notes": null } }
+- stress: { "kind": "stress", "summary": "...", "data": { "log_date": "YYYY-MM-DD", "level": 1-10, "explanation": null } }
+- habit: { "kind": "habit", "summary": "...", "data": { "habit_id": "<exact id from habits list>", "habit_name": "<exact name>", "completed_date": "YYYY-MM-DD", "status": "completed" } }
+
+Only emit a "habit" action when the habit exists in the summary's habits array with an exact matching id.
+Return ONLY valid JSON with this exact shape:
+{"reply":"short spoken reply","action":null}
+
+Verified backend tracking summary:
+${JSON.stringify(params.compactSummary)}`;
+
+  const messages: SarvamChatMessage[] = [
+    { role: "system", content: systemPrompt },
+    ...params.history.slice(-8).map((m) => ({
+      role: m.role,
+      content: m.content.slice(0, 800),
+    })),
+    { role: "user", content: params.message },
+  ];
+
+  const { content, modelUsed } = await callSarvamChat({
+    messages,
+    temperature: 0.5,
+    maxTokens: 450,
+    sessionId: params.sessionId,
+  });
+
+  const parsed = parseVoiceAgentResponse(content);
+  return {
+    ...parsed,
+    modelUsed,
+  };
+}
+
+const naturalLogActionSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("sleep"),
+    summary: z.string(),
+    data: z.object({
+      record_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      bedtime: z.string().min(10),
+      wake_time: z.string().min(10),
+      sleep_quality: z.number().int().min(1).max(10).optional(),
+      notes: z.string().max(2000).optional(),
+    }),
+  }),
+  z.object({
+    kind: z.literal("meal"),
+    summary: z.string(),
+    data: z.object({
+      meal_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      category: z.enum(["breakfast", "lunch", "dinner", "snacks", "other"]),
+      title: z.string().max(200).optional(),
+      items: z
+        .array(
+          z.object({
+            name: z.string().min(1).max(200),
+            quantity: z.number().positive(),
+            unit: z.string().min(1).max(40).default("serving"),
+            calories: z.number().min(0).max(20000),
+            protein_g: z.number().min(0).max(2000).default(0),
+            carbs_g: z.number().min(0).max(2000).default(0),
+            fat_g: z.number().min(0).max(2000).default(0),
+            fibre_g: z.number().min(0).max(1000).optional(),
+            caffeine_mg: z.number().min(0).max(5000).optional(),
+            confidence: z.enum(["high", "medium", "low"]).default("medium"),
+          })
+        )
+        .min(1),
+    }),
+  }),
+  z.object({
+    kind: z.literal("water"),
+    summary: z.string(),
+    data: z.object({
+      log_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      amount_ml: z.number().positive().max(10000),
+      beverage_type: z.enum(["water", "tea", "coffee", "electrolytes", "other"]).default("water"),
+      caffeine_mg: z.number().min(0).max(2000).default(0),
+    }),
+  }),
+  z.object({
+    kind: z.literal("activity"),
+    summary: z.string(),
+    data: z.object({
+      activity_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      activity_type: z.enum([
+        "walking",
+        "running",
+        "cycling",
+        "gym",
+        "strength_training",
+        "yoga",
+        "swimming",
+        "sports",
+        "other",
+      ]),
+      title: z.string().max(200).optional(),
+      duration_minutes: z.number().int().min(0).max(1440),
+      distance_km: z.number().min(0).max(1000).optional(),
+      steps: z.number().int().min(0).max(200000).optional(),
+      intensity: z.enum(["low", "moderate", "vigorous", "max"]).default("moderate"),
+      notes: z.string().max(2000).optional(),
+    }),
+  }),
+  z.object({
+    kind: z.literal("mood"),
+    summary: z.string(),
+    data: z.object({
+      log_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      mood_label: z.enum([
+        "happy",
+        "calm",
+        "neutral",
+        "anxious",
+        "stressed",
+        "sad",
+        "frustrated",
+        "motivated",
+        "tired",
+        "other",
+      ]),
+      intensity: z.number().int().min(1).max(10),
+      notes: z.string().max(2000).optional(),
+    }),
+  }),
+]);
+
+export function parseSarvamNaturalLogResponse(raw: string): {
+  parsed: ParsedNaturalLog;
+  disclaimer: string;
+} {
+  const obj = extractJsonObject(raw);
+  if (!obj) {
+    throw new Error("Sarvam did not return structured JSON for this log entry.");
+  }
+  const candidate = obj.parsed ?? obj;
+  const validated = naturalLogActionSchema.safeParse(candidate);
+  if (!validated.success) {
+    throw new Error("Sarvam returned an invalid log structure. Please rephrase and try again.");
+  }
+  const disclaimer =
+    typeof obj.disclaimer === "string" && obj.disclaimer.trim()
+      ? obj.disclaimer.trim()
+      : "Parsed by Sarvam AI. Review values carefully before saving.";
+
+  return { parsed: validated.data as ParsedNaturalLog, disclaimer };
+}
+
+export async function parseNaturalLanguageLogWithSarvam(
+  input: string,
+  referenceDateKey: string,
+  timezone: string
+): Promise<{ parsed: ParsedNaturalLog; disclaimer: string; modelUsed: string }> {
+  const systemPrompt = `You parse natural-language fitness, meal, hydration, sleep, or mood logs (in English, Hindi, Hinglish, or any Indian language) into structured JSON for GRIT.
+Current local date: ${referenceDateKey} (timezone: ${timezone}).
+For Indian foods (dal, roti, paneer, idli, dosa, poha, chai, whey, etc.), give sensible estimated macros and mark confidence "medium" or "low".
+
+Return ONLY valid JSON with shape:
+{
+  "parsed": <one of the shapes below>,
+  "disclaimer": "Estimate parsed by Sarvam AI. Review before saving."
+}
+
+Allowed shapes for "parsed":
+- sleep: { "kind": "sleep", "summary": "...", "data": { "record_date": "YYYY-MM-DD", "bedtime": "ISO-8601", "wake_time": "ISO-8601", "sleep_quality": 1-10 } }
+- meal: { "kind": "meal", "summary": "...", "data": { "meal_date": "YYYY-MM-DD", "category": "breakfast|lunch|dinner|snacks|other", "title": "...", "items": [{ "name": "...", "quantity": 1, "unit": "serving", "calories": 250, "protein_g": 15, "carbs_g": 20, "fat_g": 8, "confidence": "low|medium|high" }] } }
+- water: { "kind": "water", "summary": "...", "data": { "log_date": "YYYY-MM-DD", "amount_ml": 250, "beverage_type": "water|tea|coffee|electrolytes|other", "caffeine_mg": 0 } }
+- activity: { "kind": "activity", "summary": "...", "data": { "activity_date": "YYYY-MM-DD", "activity_type": "walking|running|cycling|gym|strength_training|yoga|swimming|sports|other", "title": "...", "duration_minutes": 45, "intensity": "low|moderate|vigorous|max" } }
+- mood: { "kind": "mood", "summary": "...", "data": { "log_date": "YYYY-MM-DD", "mood_label": "happy|calm|neutral|anxious|stressed|sad|frustrated|motivated|tired|other", "intensity": 1-10 } }`;
+
+  const { content, modelUsed } = await callSarvamChat({
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: input },
+    ],
+    temperature: 0.2,
+    maxTokens: 600,
+  });
+
+  const result = parseSarvamNaturalLogResponse(content);
+  return { ...result, modelUsed };
+}
+
+export async function askGritIntelligenceWithSarvam(
+  question: string,
+  compactSummary: Record<string, unknown>,
+  languageCode?: string
+): Promise<{ answer: string; modelUsed: string }> {
+  const targetLang = normalizeSarvamLanguage(languageCode);
+  const systemPrompt = `You are GRIT Intelligence, a personal fitness and health habit analyst powered by Sarvam AI.
+Strict rules:
+- Answer clearly and concisely in ${targetLang} (match English/Hindi/regional script naturally).
+- GRIT is NOT a medical diagnostic tool. Never diagnose, prescribe, or suggest extreme dieting.
+- Never state correlation as causation; describe patterns strictly as observed co-variations with sample sizes.
+- Only cite numbers and records present in the verified backend data summary below. If data is missing or insufficient, say so plainly.
+- Give practical, gentle consistency observations tied to workouts, hydration, protein, sleep, and daily habits.`;
+
+  const { content, modelUsed } = await callSarvamChat({
+    messages: [
+      { role: "system", content: systemPrompt },
+      {
+        role: "user",
+        content: `User question: ${question}\n\nVerified backend data summary:\n${JSON.stringify(
+          compactSummary
+        )}`,
+      },
+    ],
+    temperature: 0.4,
+    maxTokens: 650,
+  });
+
+  return {
+    answer: content.trim() || "I could not generate an answer from the available records.",
+    modelUsed,
+  };
+}
+
+const weeklyNarrativeSchema = z.object({
+  overview: z.string(),
+  activitySummary: z.string(),
+  sleepSummary: z.string(),
+  nutritionSummary: z.string(),
+  mindSummary: z.string(),
+  habitSummary: z.string(),
+  notableTrends: z.array(z.string()).default([]),
+  potentialCorrelations: z.array(z.string()).default([]),
+  attentionAreas: z.array(z.string()).default([]),
+});
+
+export async function generateNarrativeWeeklyReportWithSarvam(
+  snapshot: WeeklyReportSnapshot
+): Promise<{ narrative: WeeklyReportRecord["narrative_report"]; modelUsed: string }> {
+  const systemPrompt = `Write a calm, clear, factual weekly fitness & health habit report for GRIT using ONLY the numbers in the provided snapshot.
+Never fabricate metrics, never diagnose medical conditions, and never state correlation as causation.
+Return ONLY valid JSON with these exact keys:
+{
+  "overview": "...",
+  "activitySummary": "...",
+  "sleepSummary": "...",
+  "nutritionSummary": "...",
+  "mindSummary": "...",
+  "habitSummary": "...",
+  "notableTrends": ["..."],
+  "potentialCorrelations": ["..."],
+  "attentionAreas": ["..."]
+}`;
+
+  const { content, modelUsed } = await callSarvamChat({
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: JSON.stringify(snapshot) },
+    ],
+    temperature: 0.3,
+    maxTokens: 900,
+  });
+
+  const obj = extractJsonObject(content);
+  if (!obj) {
+    throw new Error("Sarvam did not return valid JSON for the weekly report.");
+  }
+  const validated = weeklyNarrativeSchema.safeParse(obj);
+  if (!validated.success) {
+    throw new Error("Sarvam returned an incomplete weekly report structure.");
+  }
+
+  return { narrative: validated.data, modelUsed };
+}
+
+/** Translate text via Sarvam Translate (POST /translate, sarvam-translate:v1). */
+export async function translateWithSarvam(params: {
+  text: string;
+  targetLanguageCode: string;
+  sourceLanguageCode?: string;
+}): Promise<{
+  translatedText: string;
+  sourceLanguageCode: string;
+  targetLanguageCode: string;
+  modelUsed: string;
+}> {
+  const apiKey = assertApiKey();
+  const { translateModel } = getSarvamConfig();
+  const targetLang = normalizeSarvamLanguage(params.targetLanguageCode);
+  const sourceLang = params.sourceLanguageCode?.trim() || "auto";
+  const input = params.text.trim().slice(0, 1950);
+
+  if (!input) {
+    return {
+      translatedText: "",
+      sourceLanguageCode: sourceLang,
+      targetLanguageCode: targetLang,
+      modelUsed: translateModel,
+    };
+  }
+
+  const res = await fetch(`${SARVAM_BASE_URL}/translate`, {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      input,
+      source_language_code: sourceLang,
+      target_language_code: targetLang,
+      model: translateModel,
+    }),
+  });
+
+  const payload = (await res.json().catch(() => ({}))) as {
+    translated_text?: string;
+    source_language_code?: string;
+    error?: { message?: string } | string;
+    message?: string;
+  };
+
+  if (!res.ok) {
+    const msg =
+      typeof payload.error === "object"
+        ? payload.error?.message
+        : payload.error || payload.message;
+    throw new Error(msg || `Sarvam Translate failed with status ${res.status}.`);
+  }
+
+  return {
+    translatedText: (payload.translated_text ?? input).trim(),
+    sourceLanguageCode: payload.source_language_code ?? sourceLang,
+    targetLanguageCode: targetLang,
+    modelUsed: translateModel,
+  };
+}
+
+export async function synthesizeSpeechStreamWithSarvam(params: {
+  text: string;
+  languageCode?: string | null;
+  speaker?: string;
+}): Promise<Response> {
+  const apiKey = assertApiKey();
+  const { ttsModel, ttsSpeaker } = getSarvamConfig();
+
+  const res = await fetch(`${SARVAM_BASE_URL}/text-to-speech/stream`, {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      text: params.text.slice(0, 1500),
+      language_code: normalizeSarvamLanguage(params.languageCode),
+      model: ttsModel,
+      speaker: params.speaker?.trim() || ttsSpeaker,
+      output_audio_codec: "mp3",
+      speech_sample_rate: 22050,
+    }),
+  });
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => "");
+    throw new Error(errBody || `Sarvam TTS failed with status ${res.status}.`);
+  }
+
+  return res;
+}
