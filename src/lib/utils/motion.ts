@@ -140,6 +140,13 @@ export function startAudioAmplitudeMeter(
   const ctx = getAudioContext();
   if (!ctx) return () => undefined;
 
+  // For HTMLAudioElement, only wire createMediaElementSource when AudioContext is actively running
+  // so suspended browser autoplay policies can never silence TTS playback.
+  if (!(sourceInput instanceof MediaStream) && ctx.state === "suspended") {
+    void ctx.resume().catch(() => undefined);
+    return () => undefined;
+  }
+
   let source: AudioNode | null = null;
   const analyser = ctx.createAnalyser();
   analyser.fftSize = 128;

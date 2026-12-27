@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  normalizeAudioMime,
   normalizeSarvamLanguage,
   parseSarvamNaturalLogResponse,
   parseVoiceAgentResponse,
@@ -109,5 +110,51 @@ describe("Sarvam voice agent response parsing", () => {
     const res = parseSarvamNaturalLogResponse(raw);
     expect(res.parsed.kind).toBe("activity");
     expect(res.disclaimer).toContain("Sarvam");
+  });
+
+  it("normalizes browser MediaRecorder MIME types and extensions cleanly", () => {
+    expect(normalizeAudioMime("audio/webm;codecs=opus", "grit.webm")).toEqual({
+      mimeType: "audio/webm",
+      extension: "webm",
+    });
+    expect(normalizeAudioMime("audio/mp4;codecs=mp4a.40.2", "clip.m4a")).toEqual({
+      mimeType: "audio/mp4",
+      extension: "m4a",
+    });
+    expect(normalizeAudioMime("audio/ogg;codecs=opus", "clip.ogg")).toEqual({
+      mimeType: "audio/ogg",
+      extension: "ogg",
+    });
+    expect(normalizeAudioMime("audio/wav", "test.wav")).toEqual({
+      mimeType: "audio/wav",
+      extension: "wav",
+    });
+    expect(normalizeAudioMime("", "fallback.mp3")).toEqual({
+      mimeType: "audio/mpeg",
+      extension: "mp3",
+    });
+  });
+
+  it("parses voice-agent body-test check-in actions with confounders", () => {
+    const raw = JSON.stringify({
+      reply: "Got it, I logged day 6 with late caffeine noted.",
+      action: {
+        kind: "trial_checkin",
+        summary: "Log OFF for caffeine cutoff test",
+        data: {
+          trial_id: "trial-abc",
+          trial_title: "No Caffeine After 2 PM",
+          checkin_date: "2026-12-27",
+          adhered: false,
+          confounders: ["caffeine_late", "high_stress"],
+        },
+      },
+    });
+    const parsed = parseVoiceAgentResponse(raw);
+    expect(parsed.action?.kind).toBe("trial_checkin");
+    if (parsed.action?.kind === "trial_checkin") {
+      expect(parsed.action.data.adhered).toBe(false);
+      expect(parsed.action.data.confounders).toEqual(["caffeine_late", "high_stress"]);
+    }
   });
 });

@@ -286,6 +286,32 @@ export function parseVoiceAgentResponse(raw: string): { reply: string; action: V
   return { reply, action };
 }
 
+/**
+ * Strip codec parameters (e.g. "audio/webm;codecs=opus" -> "audio/webm")
+ * and guarantee a matching extension so Sarvam STT accepts recordings from every browser.
+ */
+export function normalizeAudioMime(rawType?: string | null, rawName?: string | null): {
+  mimeType: string;
+  extension: string;
+} {
+  const base = (rawType ?? "").split(";")[0].trim().toLowerCase();
+  const lowerName = (rawName ?? "").toLowerCase();
+
+  if (base === "audio/wav" || base === "audio/wave" || base === "audio/x-wav" || lowerName.endsWith(".wav")) {
+    return { mimeType: "audio/wav", extension: "wav" };
+  }
+  if (base === "audio/mp4" || base === "audio/m4a" || base === "audio/x-m4a" || base === "audio/aac" || lowerName.endsWith(".m4a") || lowerName.endsWith(".mp4")) {
+    return { mimeType: "audio/mp4", extension: "m4a" };
+  }
+  if (base === "audio/ogg" || base === "application/ogg" || lowerName.endsWith(".ogg")) {
+    return { mimeType: "audio/ogg", extension: "ogg" };
+  }
+  if (base === "audio/mpeg" || base === "audio/mp3" || lowerName.endsWith(".mp3")) {
+    return { mimeType: "audio/mpeg", extension: "mp3" };
+  }
+  return { mimeType: "audio/webm", extension: "webm" };
+}
+
 export async function transcribeAudioWithSarvam(
   audio: File,
   options: { mode?: "transcribe" | "translate" | "verbatim" | "translit" | "codemix"; languageCode?: string } = {}
@@ -298,12 +324,17 @@ export async function transcribeAudioWithSarvam(
   const apiKey = assertApiKey();
   const { sttModel } = getSarvamConfig();
 
+  const { mimeType, extension } = normalizeAudioMime(audio.type, audio.name);
+  const bytes = await audio.arrayBuffer();
+  const cleanBlob = new Blob([bytes], { type: mimeType });
+  const filename = `recording.${extension}`;
+
   const form = new FormData();
-  form.append("file", audio, audio.name || "recording.webm");
+  form.append("file", cleanBlob, filename);
   form.append("model", sttModel);
   form.append("mode", options.mode ?? "codemix");
   if (options.languageCode && options.languageCode !== "unknown") {
-    form.append("language_code", options.languageCode);
+    form.append("language_code", normalizeSarvamLanguage(options.languageCode));
   }
 
   const res = await fetch(`${SARVAM_BASE_URL}/speech-to-text`, {

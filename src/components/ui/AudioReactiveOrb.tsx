@@ -78,10 +78,13 @@ export function AudioReactiveOrb({
           const tickLen = (size === "sm" ? 4 : 6) * Math.max(0.22, waveFactor);
           const r1 = baseRadius;
           const r2 = baseRadius + tickLen;
-          const x1 = center + Math.cos(angle) * r1;
-          const y1 = center + Math.sin(angle) * r1;
-          const x2 = center + Math.cos(angle) * r2;
-          const y2 = center + Math.sin(angle) * r2;
+          const x1 = Number((center + Math.cos(angle) * r1).toFixed(2));
+          const y1 = Number((center + Math.sin(angle) * r1).toFixed(2));
+          const x2 = Number((center + Math.cos(angle) * r2).toFixed(2));
+          const y2 = Number((center + Math.sin(angle) * r2).toFixed(2));
+          const opacity = Number(
+            (isLive ? 0.45 + clampedAmp * 0.55 : isBusy ? waveFactor : 0.22).toFixed(2)
+          );
 
           return (
             <line
@@ -93,7 +96,7 @@ export function AudioReactiveOrb({
               stroke="var(--text-1)"
               strokeWidth={size === "sm" ? 1.2 : 1.5}
               strokeLinecap="round"
-              opacity={isLive ? 0.45 + clampedAmp * 0.55 : isBusy ? waveFactor : 0.22}
+              opacity={opacity}
             />
           );
         })}

@@ -40,7 +40,16 @@ export async function POST(req: NextRequest) {
         : "codemix";
     const languageCode = typeof rawLang === "string" ? rawLang.trim() : undefined;
 
-    const result = await transcribeAudioWithSarvam(audio, { mode, languageCode });
-    return jsonOk(result);
+    if (audio.size < 120) {
+      return jsonError("Recording was too short. Please speak for at least a second.", 400);
+    }
+
+    try {
+      const result = await transcribeAudioWithSarvam(audio, { mode, languageCode });
+      return jsonOk(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Voice transcription failed.";
+      return jsonError(message, 502);
+    }
   });
 }

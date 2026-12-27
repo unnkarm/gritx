@@ -122,7 +122,18 @@ export function GritVoiceAgent() {
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [amplitude, setAmplitude] = useState<number>(0);
+  const [recordingSeconds, setRecordingSeconds] = useState<number>(0);
   const stopMeterRef = useRef<(() => void) | null>(null);
+  const recordingTimerRef = useRef<number | null>(null);
+  const discardOnStopRef = useRef<boolean>(false);
+
+  const stopRecordingTimer = useCallback(() => {
+    if (recordingTimerRef.current !== null) {
+      window.clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    setRecordingSeconds(0);
+  }, []);
 
   const stopAudioMeter = useCallback(() => {
     if (stopMeterRef.current) {
@@ -184,18 +195,42 @@ export function GritVoiceAgent() {
 
   const stopMicStream = useCallback(() => {
     stopAudioMeter();
+    stopRecordingTimer();
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       mediaStreamRef.current = null;
     }
-  }, [stopAudioMeter]);
+  }, [stopAudioMeter, stopRecordingTimer]);
 
   useEffect(() => {
     return () => {
+      discardOnStopRef.current = true;
+      const rec = mediaRecorderRef.current;
+      if (rec && rec.state === "recording") {
+        try {
+          rec.stop();
+        } catch {
+          // ignore
+        }
+      }
       stopPlayback();
       stopMicStream();
     };
   }, [stopPlayback, stopMicStream]);
+
+  // Ensure closing the dialog never leaves a live microphone open
+  useEffect(() => {
+    if (!open && mediaRecorderRef.current?.state === "recording") {
+      discardOnStopRef.current = true;
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+      stopMicStream();
+      setState("idle");
+    }
+  }, [open, stopMicStream]);
 
   useEffect(() => {
     if (!open) return;
@@ -346,34 +381,83 @@ export function GritVoiceAgent() {
       return;
     }
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaStreamRef.current = stream;
-      stopMeterRef.current = startAudioAmplitudeMeter(stream, setAmplitude);
-      playMicroChime("wake");
+    if (typeof MediaRecorder === "undefined") {
+      setError("Voice recording is not supported in this browser. You can type below instead.");
+      return;
+    }
 
-      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : MediaRecorder.isTypeSupported("audio/webm")
-          ? "audio/webm"
-          : "";
+    try {
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+      mediaStreamRef.current = stream;
+      discardOnStopRef.current = false;
+
+      // Play wake chime BEFORE starting MediaRecorder so the chime isn't recorded into the clip
+      playMicroChime("wake");
+      await new Promise((r) => window.setTimeout(r, 120));
+
+      if (!mediaStreamRef.current) return;
+      stopMeterRef.current = startAudioAmplitudeMeter(stream, setAmplitude);
+
+      const candidateMimeTypes = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+        "audio/ogg",
+      ];
+      const mimeType =
+        candidateMimeTypes.find((type) => {
+          try {
+            return MediaRecorder.isTypeSupported(type);
+          } catch {
+            return false;
+          }
+        }) ?? "";
 
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
       chunksRef.current = [];
 
       recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+        if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
       };
 
       recorder.onstop = async () => {
+        const shouldDiscard = discardOnStopRef.current;
+        discardOnStopRef.current = false;
         stopMicStream();
-        const blobType = recorder.mimeType || "audio/webm";
-        const ext = blobType.includes("mp4") ? "m4a" : blobType.includes("ogg") ? "ogg" : "webm";
-        const audioBlob = new Blob(chunksRef.current, { type: blobType });
+
+        const rawMime = (recorder.mimeType || mimeType || "audio/webm").split(";")[0].trim().toLowerCase();
+        const ext = rawMime.includes("mp4") || rawMime.includes("m4a")
+          ? "m4a"
+          : rawMime.includes("ogg")
+            ? "ogg"
+            : rawMime.includes("wav")
+              ? "wav"
+              : "webm";
+        const cleanMime = rawMime.startsWith("audio/") ? rawMime : "audio/webm";
+        const audioBlob = new Blob(chunksRef.current, { type: cleanMime });
         chunksRef.current = [];
+        mediaRecorderRef.current = null;
+
+        if (shouldDiscard) {
+          setState("idle");
+          return;
+        }
 
         if (audioBlob.size < 400) {
+          setError("Recording was too short. Speak for a moment, then tap to stop.");
           setState("idle");
           return;
         }
@@ -382,7 +466,12 @@ export function GritVoiceAgent() {
         try {
           const form = new FormData();
           form.append("audio", audioBlob, `grit-voice.${ext}`);
-          form.append("mode", selectedLanguage === "en-IN" ? "codemix" : "transcribe");
+          form.append(
+            "mode",
+            selectedLanguage === "en-IN" || selectedLanguage === "hi-IN"
+              ? "codemix"
+              : "transcribe"
+          );
           form.append("languageCode", selectedLanguage);
 
           const res = await fetch("/api/voice/transcribe", { method: "POST", body: form });
@@ -406,8 +495,19 @@ export function GritVoiceAgent() {
         }
       };
 
-      recorder.start();
+      // Use 250ms timeslice so Safari/iOS/short recordings reliably flush chunks
+      recorder.start(250);
       setState("listening");
+      setRecordingSeconds(0);
+      recordingTimerRef.current = window.setInterval(() => {
+        setRecordingSeconds((prev) => {
+          const next = prev + 1;
+          if (next >= 60 && mediaRecorderRef.current?.state === "recording") {
+            mediaRecorderRef.current.stop();
+          }
+          return next;
+        });
+      }, 1000);
     } catch {
       stopMicStream();
       setError("Microphone permission was denied. Allow mic access or type below.");
@@ -418,6 +518,11 @@ export function GritVoiceAgent() {
   const stopListening = () => {
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state === "recording") {
+      try {
+        recorder.requestData();
+      } catch {
+        // ignore if unsupported in current state
+      }
       recorder.stop();
     } else {
       stopMicStream();
@@ -455,9 +560,10 @@ export function GritVoiceAgent() {
     }
   };
 
+  const formattedDuration = `0:${String(recordingSeconds).padStart(2, "0")}`;
   const stateLabel =
     state === "listening"
-      ? "Listening… tap to finish"
+      ? `Listening ${formattedDuration} · tap to finish`
       : state === "transcribing"
         ? "Transcribing with Saaras v4…"
         : state === "thinking"
