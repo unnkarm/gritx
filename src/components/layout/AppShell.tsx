@@ -7,6 +7,7 @@ import {
   Activity,
   Brain,
   CheckSquare,
+  FlaskConical,
   HeartPulse,
   LayoutDashboard,
   LogOut,
@@ -35,6 +36,7 @@ export const NAV_ITEMS = [
   { href: "/recovery", label: "Recovery", icon: HeartPulse },
   { href: "/habits", label: "Habits", icon: CheckSquare },
   { href: "/insights", label: "Insights", icon: Sparkles },
+  { href: "/biology", label: "Biology", icon: FlaskConical },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 

@@ -725,3 +725,127 @@ export async function synthesizeSpeechStreamWithSarvam(params: {
 
   return res;
 }
+
+const trialProposalSchema = z.object({
+  protocol_key: z.string().min(1).max(80),
+  title: z.string().min(2).max(140),
+  hypothesis: z.string().min(4).max(400),
+  intervention_label: z.string().min(2).max(120),
+  outcome_metric: z.enum([
+    "sleep_quality",
+    "sleep_latency_minutes",
+    "sleep_duration_minutes",
+    "morning_freshness",
+    "energy_level",
+    "stress_level",
+    "mood_intensity",
+    "readiness",
+    "hrv",
+    "resting_heart_rate",
+  ]),
+  outcome_unit: z.string().max(24),
+  higher_is_better: z.boolean(),
+  lag_days: z.number().int().min(0).max(3).default(0),
+  target_days: z.number().int().min(5).max(90).default(14),
+  prior_mean: z.number().finite(),
+  prior_sd: z.number().finite().positive(),
+  min_samples: z.number().int().min(4).max(60).default(6),
+  confounder_tags: z.array(z.string()).max(6).default([]),
+  rationale: z.string().min(4).max(500),
+});
+
+export type SarvamTrialProposal = z.infer<typeof trialProposalSchema>;
+
+/**
+ * Use Sarvam 105B to propose the highest-leverage next N-of-1 trial based on
+ * the user's compressed vault snapshot & existing trials (never touches raw journals unless opted in).
+ */
+export async function proposeTrialWithSarvam(params: {
+  snapshotSummary: Record<string, unknown>;
+  availableProtocols: Array<Record<string, unknown>>;
+  existingProtocolKeys: string[];
+}): Promise<{ proposal: SarvamTrialProposal; modelUsed: string }> {
+  const systemPrompt = `You are GRIT's N-of-1 Causal Trial Designer.
+Pick the single highest-value next personal trial from the provided protocol library based on the user's health snapshot and correlations.
+Avoid repeating keys already in existingProtocolKeys when alternatives exist.
+Do NOT fabricate statistics, do NOT diagnose conditions, and keep the rationale calm and observational.
+Return ONLY valid JSON matching:
+{
+  "protocol_key": "...",
+  "title": "...",
+  "hypothesis": "...",
+  "intervention_label": "...",
+  "outcome_metric": "sleep_quality | sleep_latency_minutes | sleep_duration_minutes | morning_freshness | energy_level | stress_level | mood_intensity | readiness | hrv | resting_heart_rate",
+  "outcome_unit": "pts | min | ms | bpm",
+  "higher_is_better": true,
+  "lag_days": 0,
+  "target_days": 14,
+  "prior_mean": 0.4,
+  "prior_sd": 0.8,
+  "min_samples": 6,
+  "confounder_tags": ["..."],
+  "rationale": "One calm sentence explaining why this trial fits their data."
+}`;
+
+  const { content, modelUsed } = await callSarvamChat({
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: JSON.stringify(params) },
+    ],
+    temperature: 0.25,
+    maxTokens: 500,
+  });
+
+  const obj = extractJsonObject(content);
+  if (!obj) {
+    throw new Error("Sarvam did not return valid JSON for trial proposal.");
+  }
+  const validated = trialProposalSchema.safeParse(obj);
+  if (!validated.success) {
+    throw new Error("Sarvam returned an invalid trial proposal schema.");
+  }
+  return { proposal: validated.data, modelUsed };
+}
+
+/**
+ * Use Sarvam 105B to narrate an ALREADY-COMPUTED deterministic Bayesian posterior.
+ * Explicitly forbids altering numbers or inventing medical claims.
+ */
+export async function explainTrialVerdictWithSarvam(params: {
+  title: string;
+  hypothesis: string;
+  outcomeMetric: string;
+  outcomeUnit: string;
+  higherIsBetter: boolean;
+  posterior: {
+    comparisonMode: string;
+    posteriorMean: number;
+    posteriorSd: number;
+    credibleInterval90: [number, number];
+    probabilityHelps: number;
+    onSamples: number;
+    offSamples: number;
+    totalPairedSamples: number;
+    verdict: string;
+    confounderSummary: Array<{ tag: string; onCount: number; offCount: number }>;
+  };
+}): Promise<{ summaryEn: string; modelUsed: string }> {
+  const systemPrompt = `You are GRIT's Personal Biology Ledger narrator.
+Explain the ALREADY-COMPUTED deterministic Bayesian N-of-1 trial posterior in 2-3 calm, plain-language sentences.
+Rules:
+1. NEVER change, round inconsistently, or invent any number. Use the exact numbers provided.
+2. Mention effect size, 90% credible interval, probability it helps, sample size, and any notable confounders.
+3. Explicitly frame this as observational N-of-1 evidence, not medical advice or diagnosis.
+Return ONLY plain English text (no markdown, no JSON).`;
+
+  const { content, modelUsed } = await callSarvamChat({
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: JSON.stringify(params) },
+    ],
+    temperature: 0.2,
+    maxTokens: 260,
+  });
+
+  return { summaryEn: content.trim(), modelUsed };
+}

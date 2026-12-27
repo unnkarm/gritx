@@ -32,18 +32,20 @@ async function main() {
   });
 
   try {
-    const m1 = fs.readFileSync(
-      path.join(process.cwd(), "supabase", "migrations", "0001_initial_schema.sql"),
-      "utf8"
-    );
-    const m2 = fs.readFileSync(
-      path.join(process.cwd(), "supabase", "migrations", "0002_rls_policies.sql"),
-      "utf8"
-    );
-    await pool.query(m1);
-    console.log("Applied 0001_initial_schema.sql");
-    await pool.query(m2);
-    console.log("Applied 0002_rls_policies.sql");
+    const files = [
+      "0001_initial_schema.sql",
+      "0002_rls_policies.sql",
+      "0003_biology_vault_mcp.sql",
+      "0004_rls_biology_vault_mcp.sql",
+    ];
+    for (const file of files) {
+      const sql = fs.readFileSync(
+        path.join(process.cwd(), "supabase", "migrations", file),
+        "utf8"
+      );
+      await pool.query(sql);
+      console.log(`Applied ${file}`);
+    }
   } finally {
     await pool.end();
   }

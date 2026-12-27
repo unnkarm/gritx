@@ -245,3 +245,93 @@ export const settingsUpdateSchema = z.object({
     })
     .optional(),
 });
+
+export const trialOutcomeMetricEnum = z.enum([
+  "sleep_quality",
+  "sleep_latency_minutes",
+  "sleep_duration_minutes",
+  "morning_freshness",
+  "energy_level",
+  "stress_level",
+  "mood_intensity",
+  "readiness",
+  "hrv",
+  "resting_heart_rate",
+]);
+
+export const biomarkerCategoryEnum = z.enum([
+  "metabolic",
+  "cardiac",
+  "lipid",
+  "hormone",
+  "vitamin",
+  "inflammation",
+  "blood",
+  "renal",
+  "liver",
+  "general",
+]);
+
+export const biomarkerCreateSchema = z.object({
+  measured_date: dateKeySchema,
+  marker_name: z.string().trim().min(1).max(120),
+  category: biomarkerCategoryEnum.default("general"),
+  value: z.number().finite(),
+  unit: z.string().trim().max(40).default(""),
+  ref_low: z.number().finite().nullable().optional(),
+  ref_high: z.number().finite().nullable().optional(),
+  lab_name: z.string().trim().max(120).nullable().optional(),
+  source: z.enum(["manual", "json_import", "csv_import", "lab_pdf", "sample"]).default("manual"),
+  notes: z.string().max(1000).nullable().optional(),
+});
+
+export const trialCreateSchema = z.object({
+  protocol_key: z.string().trim().min(1).max(80).default("custom"),
+  title: z.string().trim().min(2).max(140),
+  hypothesis: z.string().trim().min(4).max(400),
+  intervention_label: z.string().trim().min(2).max(120),
+  outcome_metric: trialOutcomeMetricEnum,
+  outcome_unit: z.string().trim().max(24).default("pts"),
+  higher_is_better: z.boolean().default(true),
+  lag_days: z.number().int().min(0).max(3).default(0),
+  start_date: dateKeySchema,
+  target_days: z.number().int().min(5).max(90).default(14),
+  prior_mean: z.number().finite().min(-500).max(500).default(0),
+  prior_sd: z.number().finite().positive().max(500).default(1),
+  min_samples: z.number().int().min(4).max(60).default(6),
+  confounder_tags: z.array(z.string().trim().min(1).max(40)).max(8).default([]),
+  native_language_code: z.string().trim().max(12).default("en-IN"),
+});
+
+export const trialCheckinSchema = z.object({
+  checkin_date: dateKeySchema,
+  adhered: z.boolean(),
+  confounders: z.array(z.string().trim().min(1).max(40)).max(8).default([]),
+  notes: z.string().max(600).nullable().optional(),
+  source: z.enum(["manual", "voice", "imported"]).default("manual"),
+});
+
+export const mcpTokenCreateSchema = z.object({
+  label: z.string().trim().min(1).max(80),
+  allow_journal: z.boolean().default(false),
+  allow_body_metrics: z.boolean().default(false),
+  scopes: z
+    .array(z.enum(["ledger:read", "trials:read", "summary:read", "brief:read"]))
+    .min(1)
+    .default(["ledger:read", "trials:read", "summary:read", "brief:read"]),
+});
+
+export const vaultImportSchema = z.object({
+  source: z.enum([
+    "apple_health",
+    "garmin",
+    "oura",
+    "whoop",
+    "health_connect",
+    "grit_open_json",
+    "lab_biomarkers",
+    "sample_pack",
+  ]),
+  format: z.enum(["csv", "json"]).default("json"),
+  content: z.string().max(500_000).default(""),
+});

@@ -15,20 +15,24 @@ const globalForDb = globalThis as typeof globalThis & {
 };
 
 async function runInitialMigration(exec: SqlExecutor): Promise<void> {
+  const migrations = ["0001_initial_schema.sql", "0003_biology_vault_mcp.sql"];
+
   if (!("exec" in exec)) {
-    // In direct PostgreSQL mode, skip DDL when the schema is already applied to keep cold starts fast.
+    // In direct PostgreSQL mode, skip DDL when the latest schema table is already applied.
     const check = await exec.query<{ exists: string | null }>(
-      "SELECT to_regclass('public.profiles')::text AS exists"
+      "SELECT to_regclass('public.mcp_tokens')::text AS exists"
     );
     if (check.rows[0]?.exists) return;
   }
 
-  const migrationPath = path.join(process.cwd(), "supabase", "migrations", "0001_initial_schema.sql");
-  const sql = fs.readFileSync(migrationPath, "utf8");
-  if ("exec" in exec && typeof (exec as unknown as PGlite).exec === "function") {
-    await (exec as unknown as PGlite).exec(sql);
-  } else {
-    await exec.query(sql);
+  for (const filename of migrations) {
+    const migrationPath = path.join(process.cwd(), "supabase", "migrations", filename);
+    const sql = fs.readFileSync(migrationPath, "utf8");
+    if ("exec" in exec && typeof (exec as unknown as PGlite).exec === "function") {
+      await (exec as unknown as PGlite).exec(sql);
+    } else {
+      await exec.query(sql);
+    }
   }
 }
 

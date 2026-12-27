@@ -405,3 +405,148 @@ export interface TimelineEvent {
   detail: string;
   href: string;
 }
+
+export type BiomarkerCategory =
+  | "metabolic"
+  | "cardiac"
+  | "lipid"
+  | "hormone"
+  | "vitamin"
+  | "inflammation"
+  | "blood"
+  | "renal"
+  | "liver"
+  | "general";
+
+export type BiomarkerSource = "manual" | "json_import" | "csv_import" | "lab_pdf" | "sample";
+
+export interface BiomarkerRecord {
+  id: string;
+  user_id: string;
+  measured_date: string;
+  marker_name: string;
+  category: BiomarkerCategory;
+  value: number;
+  unit: string;
+  ref_low: number | null;
+  ref_high: number | null;
+  flag: "low" | "normal" | "high" | null;
+  lab_name: string | null;
+  source: BiomarkerSource;
+  notes: string | null;
+  is_demo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type TrialOutcomeMetric =
+  | "sleep_quality"
+  | "sleep_latency_minutes"
+  | "sleep_duration_minutes"
+  | "morning_freshness"
+  | "energy_level"
+  | "stress_level"
+  | "mood_intensity"
+  | "readiness"
+  | "hrv"
+  | "resting_heart_rate";
+
+export type TrialStatus = "active" | "completed" | "archived";
+export type TrialVerdict = "collecting" | "verified_helps" | "no_clear_effect" | "hurts";
+
+export interface BayesianPosteriorResult {
+  comparisonMode: "on_vs_off" | "on_vs_baseline" | "insufficient";
+  priorMean: number;
+  priorSd: number;
+  observedMeanOn: number | null;
+  observedMeanOff: number | null;
+  observedDelta: number | null;
+  observedSe: number | null;
+  onSamples: number;
+  offSamples: number;
+  totalPairedSamples: number;
+  posteriorMean: number;
+  posteriorSd: number;
+  credibleInterval90: [number, number];
+  probabilityHelps: number;
+  probabilityHurts: number;
+  verdict: TrialVerdict;
+  confounderSummary: Array<{ tag: string; onCount: number; offCount: number }>;
+  dailyPoints: Array<{
+    date: string;
+    outcomeDate: string;
+    adhered: boolean;
+    value: number;
+    confounders: string[];
+  }>;
+}
+
+export interface NOf1TrialRecord {
+  id: string;
+  user_id: string;
+  protocol_key: string;
+  title: string;
+  hypothesis: string;
+  intervention_label: string;
+  outcome_metric: TrialOutcomeMetric;
+  outcome_unit: string;
+  higher_is_better: boolean;
+  lag_days: number;
+  status: TrialStatus;
+  start_date: string;
+  end_date: string | null;
+  target_days: number;
+  prior_mean: number;
+  prior_sd: number;
+  min_samples: number;
+  confounder_tags: string[];
+  native_language_code: string;
+  verdict: TrialVerdict;
+  verdict_summary_en: string | null;
+  verdict_summary_native: string | null;
+  posterior_json: BayesianPosteriorResult | Record<string, never>;
+  is_demo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TrialCheckinRecord {
+  id: string;
+  user_id: string;
+  trial_id: string;
+  checkin_date: string;
+  adhered: boolean;
+  confounders: string[];
+  notes: string | null;
+  source: "manual" | "voice" | "imported";
+  is_demo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NOf1TrialWithStats extends NOf1TrialRecord {
+  checkins: TrialCheckinRecord[];
+  posterior: BayesianPosteriorResult;
+}
+
+export interface McpTokenPublic {
+  id: string;
+  label: string;
+  token_prefix: string;
+  scopes: string[];
+  allow_journal: boolean;
+  allow_body_metrics: boolean;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface VaultImportResult {
+  source: string;
+  sleepImported: number;
+  activitiesImported: number;
+  bodyMetricsImported: number;
+  biomarkersImported: number;
+  skipped: number;
+  warnings: string[];
+}
