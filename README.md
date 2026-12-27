@@ -24,11 +24,9 @@ Most people quit New Year health resolutions by Week 3 for two reasons:
 ## 60-Second Judge Walkthrough
 
 1. Open the app → sign up with any email (local or hosted).
-2. Go to **Playbook** (`/biology`) → click **Try Sample Data** to populate 18 days of wearable sleep/HRV/steps, 6 lab markers, 1 completed proven habit, and 1 active 2-week body test.
-3. Return to **Home** (`/`) → tap the **Audio-Reactive Orb** (or **Listen**) and speak in Hindi, Tamil, Hinglish, or English:
-   - *"Aaj shaam 5 baje chai pi, stress high tha — mark today's caffeine test."*
-   - Tap **Confirm** on the action card and watch the brief pulse with live sync feedback.
-4. Open **Playbook → What Works for You** → pick any Indian language, click **Translate**, then hit **Listen** to hear the spoken verdict.
+2. Tap the **Audio-Reactive Orb** on **Home** (`/`) and speak in Hindi, Tamil, Hinglish, or English to log real sleep, meals, tea/coffee, workouts, or mood.
+3. Open **Playbook** (`/biology`) → start a real **2-Week Body Test** (or import your own CSV/JSON watch & lab records under **Your Health Memory**).
+4. Once logged, check **What Works for You** → pick any Indian language, click **Translate**, then hit **Listen** to hear the spoken verdict.
 5. Toggle **`Math & Dev`** (top right of Playbook) → reveals Bayesian priors, numeric 90% credible intervals, and opens the **Share Safely** preview for `get_clinical_brief` (read-only MCP JSON, `journalIncluded: false`).
 
 ---
@@ -165,7 +163,7 @@ SARVAM_TRANSLATE_MODEL=sarvam-translate:v1
 npm run dev
 ```
 
-Open `http://localhost:3000`, create an account, visit **Playbook**, and click **Try Sample Data**.
+Open `http://localhost:3000`, create an account, and start logging by voice or importing your own watch/lab data. No mock or sample data is seeded into user accounts.
 
 ---
 

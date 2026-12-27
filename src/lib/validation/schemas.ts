@@ -352,7 +352,6 @@ export const vaultImportSchema = z.object({
     "health_connect",
     "grit_open_json",
     "lab_biomarkers",
-    "sample_pack",
   ]),
   format: z.enum(["csv", "json"]).default("json"),
   content: z.string().max(500_000).default(""),

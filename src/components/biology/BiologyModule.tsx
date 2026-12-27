@@ -150,26 +150,6 @@ function CredibleIntervalBar({
   );
 }
 
-const SAMPLE_CSV_TEMPLATE = `date,sleep_hours,sleep_quality,sleep_latency_minutes,steps,hrv,rhr
-2026-12-20,7.5,8,12,9200,68,54
-2026-12-21,6.4,6,31,5800,56,60`;
-
-const SAMPLE_BIOMARKER_TEMPLATE = JSON.stringify(
-  [
-    {
-      measured_date: "2026-12-15",
-      marker_name: "Vitamin D (25-OH)",
-      category: "vitamin",
-      value: 26,
-      unit: "ng/mL",
-      ref_low: 30,
-      ref_high: 100,
-    },
-  ],
-  null,
-  2
-);
-
 export function BiologyModule({ initialData }: { initialData: BiologyInitialData }) {
   const [tab, setTab] = useState<PlaybookTab>("ledger");
   const [showTechDetails, setShowTechDetails] = useState(false);
@@ -216,7 +196,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
     | "lab_biomarkers"
   >("apple_health");
   const [importFormat, setImportFormat] = useState<"csv" | "json">("csv");
-  const [importContent, setImportContent] = useState(SAMPLE_CSV_TEMPLATE);
+  const [importContent, setImportContent] = useState("");
   const [lastImportResult, setLastImportResult] = useState<VaultImportResult | null>(null);
 
   const [bmName, setBmName] = useState("");
@@ -486,30 +466,6 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
     await refreshAll();
   };
 
-  const handleLoadSamplePack = async () => {
-    setBusyKey("sample-pack");
-    setStatusMessage(null);
-    try {
-      const res = await fetch("/api/vault/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: "sample_pack", format: "json", content: "" }),
-      });
-      const json = (await res.json()) as VaultImportResult & { error?: string };
-      if (!res.ok) {
-        setStatusMessage(json.error || "Could not load sample data.");
-        return;
-      }
-      setLastImportResult(json);
-      await refreshAll();
-      setStatusMessage(
-        "Sample history loaded — 18 days of sleep & watch data, 6 lab results, 1 proven habit, and 1 active body test."
-      );
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
   const handleImportSubmit = async () => {
     setBusyKey("import");
     setStatusMessage(null);
@@ -682,15 +638,6 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                 </option>
               ))}
             </Select>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={handleLoadSamplePack}
-              disabled={busyKey === "sample-pack"}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              {busyKey === "sample-pack" ? "Loading…" : "Try Sample Data"}
-            </Button>
           </div>
         }
       />
@@ -760,16 +707,11 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
           {completedTrials.length === 0 ? (
             <EmptyState
               title="No proven habits yet"
-              description="Try a simple 2-week body test — like cutting tea/coffee after 2 PM — or load sample data to see how your personal playbook works."
+              description="Start a simple 2-week body test — like cutting tea/coffee after 2 PM — to build your personal playbook from real data."
               action={
-                <div className="flex gap-2">
-                  <Button variant="primary" size="sm" onClick={handleLoadSamplePack}>
-                    <Sparkles className="w-3.5 h-3.5" /> Try Sample Data
-                  </Button>
-                  <Button variant="secondary" size="sm" onClick={() => setTab("trials")}>
-                    Pick a 2-Week Test
-                  </Button>
-                </div>
+                <Button variant="primary" size="sm" onClick={() => setTab("trials")}>
+                  Pick a 2-Week Test
+                </Button>
               }
             />
           ) : (
@@ -1222,9 +1164,6 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                     setImportSource(next);
                     if (next === "lab_biomarkers") {
                       setImportFormat("json");
-                      setImportContent(SAMPLE_BIOMARKER_TEMPLATE);
-                    } else if (importFormat === "csv") {
-                      setImportContent(SAMPLE_CSV_TEMPLATE);
                     }
                   }}
                 >
@@ -1257,6 +1196,11 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                 rows={5}
                 value={importContent}
                 onChange={(e) => setImportContent(e.target.value)}
+                placeholder={
+                  importFormat === "csv"
+                    ? "date,sleep_hours,sleep_quality,steps,hrv,rhr"
+                    : '[{"date":"YYYY-MM-DD","sleep_hours":7.5,"steps":8500}]'
+                }
                 className="font-mono-ui text-xs"
               />
             </div>
@@ -1270,14 +1214,6 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
               >
                 <Upload className="w-3.5 h-3.5" />
                 {busyKey === "import" ? "Saving…" : "Save to Health Memory"}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleLoadSamplePack}
-                disabled={busyKey === "sample-pack"}
-              >
-                <Sparkles className="w-3.5 h-3.5" /> Try Sample Data
               </Button>
               {lastImportResult ? (
                 <span className="font-mono-ui text-[11px] text-[var(--text-2)]">

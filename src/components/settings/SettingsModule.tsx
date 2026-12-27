@@ -211,35 +211,6 @@ export function SettingsModule({
     URL.revokeObjectURL(url);
   };
 
-  const handleLoadDemo = async () => {
-    setBusy(true);
-    setStatusMsg(null);
-    try {
-      const res = await fetch("/api/dev/seed", { method: "POST" });
-      if (res.ok) {
-        setStatusMsg("Isolated 10-day demo dataset loaded (marked is_demo=true).");
-        router.refresh();
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleClearDemo = async () => {
-    setBusy(true);
-    setStatusMsg(null);
-    try {
-      const res = await fetch("/api/dev/seed", { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
-        setStatusMsg(`Removed ${data.deleted} isolated demo records.`);
-        router.refresh();
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleDeleteAccount = async () => {
     setBusy(true);
     try {
@@ -591,7 +562,7 @@ export function SettingsModule({
         </div>
       </form>
 
-      {/* Data Ownership, Demo Isolation & Account Deletion */}
+      {/* Data Ownership & Account Deletion */}
       <Surface className="p-5 space-y-4">
         <h3 className="font-display text-lg font-light border-b border-[var(--border)] pb-3">
           Data Ownership &amp; Account
@@ -600,12 +571,6 @@ export function SettingsModule({
           <Button type="button" onClick={handleExport}>
             <Download className="w-3.5 h-3.5" />
             Export All Data (JSON)
-          </Button>
-          <Button type="button" onClick={handleLoadDemo} disabled={busy}>
-            Load Isolated 10-Day Demo Data
-          </Button>
-          <Button type="button" onClick={handleClearDemo} disabled={busy}>
-            Remove Demo Data
           </Button>
           <Button
             type="button"
