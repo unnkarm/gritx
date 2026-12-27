@@ -1,32 +1,70 @@
 # GRIT
 
-**Personal fitness & health habit OS, powered by voice in 10 Indian languages.**
+**Health advice, proven on you.**
 
-GRIT helps you build lasting fitness and wellbeing habits by removing logging friction. Speak in **English or any of 10 Indian languages** to log workouts, Indian meals, hydration, sleep, mood, or habit check-ins — then review cross-metric correlations and **listen to translated weekly insight reports** spoken back to you in your native language.
+A calm, voice-first health assistant that speaks **English + 10 Indian languages**, brings every watch and lab report into one memory you own, runs simple **2-week tests on your own habits**, and shares a clean, view-only summary with your doctor or AI — while keeping your private journal locked.
 
-> **Live Link:** `https://your-deployment-url.vercel.app` *(update with your live Vercel URL before final submission)*  
-> **Demo Video:** `https://your-demo-video-link` *(update with your 60–90s demo video before final submission)*
+
+---
+
+## Why GRIT? (New Year Resolution Fit)
+
+Most people quit New Year health resolutions by Week 3 for two reasons:
+1. **Generic advice doesn't fit real life** — apps give conflicting opaque scores and treat everyone's body the same.
+2. **Logging feels like a chore** — 10-tab form apps drain attention until you stop opening them.
+
+**GRIT takes the opposite approach:**
+- **Open to 1 calm screen:** A breathing audio-reactive voice orb, a 1-sentence brief, and 3 quiet cards (`Today`, `Active Test`, `What Works`).
+- **Speak naturally, no forms:** Talk in English or any of 10 Indian languages to log meals, tea/coffee, sleep, workouts, mood, or daily body-test check-ins.
+- **Test instead of guess:** Run simple 2-week tests (*"no tea after 2 PM"*, *"3-hour dinner cutoff"*, *"15-min morning sunlight"*) backed by **deterministic Bayesian math** in TypeScript — not LLM guesses.
+- **Own & share safely:** Bring history from Apple Health, Garmin, Oura, WHOOP, Health Connect, or lab results, and share a view-only bilingual summary with a doctor or AI agent via a scoped **read-only MCP server**.
+
+---
+
+## 60-Second Judge Walkthrough
+
+1. Open the app → sign up with any email (local or hosted).
+2. Go to **Playbook** (`/biology`) → click **Try Sample Data** to populate 18 days of wearable sleep/HRV/steps, 6 lab markers, 1 completed proven habit, and 1 active 2-week body test.
+3. Return to **Home** (`/`) → tap the **Audio-Reactive Orb** (or **Listen**) and speak in Hindi, Tamil, Hinglish, or English:
+   - *"Aaj shaam 5 baje chai pi, stress high tha — mark today's caffeine test."*
+   - Tap **Confirm** on the action card and watch the brief pulse with live sync feedback.
+4. Open **Playbook → What Works for You** → pick any Indian language, click **Translate**, then hit **Listen** to hear the spoken verdict.
+5. Toggle **`Math & Dev`** (top right of Playbook) → reveals Bayesian priors, numeric 90% credible intervals, and opens the **Share Safely** preview for `get_clinical_brief` (read-only MCP JSON, `journalIncluded: false`).
+
+---
+
+## How It Works (5-Layer Architecture)
+
+```mermaid
+flowchart TD
+    A["Voice (10 Indian Languages + en-IN) · Wearables · Lab Results"] --> B["Open Health Memory (PGlite / Supabase + RLS + JSON Export)"]
+    B --> C["Deterministic Bayesian 2-Week Body Tests (TypeScript Math)"]
+    C --> D["What Works for You (Canonical EN + Translated Native + Spoken)"]
+    D --> E["Read-Only Scoped MCP Server (/api/mcp) -> Any AI, Coach, or Doctor"]
+```
+
+- **Human front, deep tech back:** Everyday users only see *"2-Week Body Tests"*, *"What Works for You"*, and *"Share Safely"*. Flipping **`Math & Dev`** reveals the statistical engine and MCP developer tooling.
 
 ---
 
 ## Sarvam AI Stack (4 Products, Deep Integration)
 
-Sarvam AI is at the core of GRIT's voice, parsing, coaching, and multilingual insight loop:
+Every Sarvam product has a structural job across GRIT — not a shallow wrapper:
 
-| Sarvam Product | Default Model | Where It Runs in GRIT |
+| Sarvam Product | Default Model | Where It Runs |
 | :--- | :--- | :--- |
-| **Speech-to-Text (Saaras)** | `saaras:v4` | `POST /api/voice/transcribe` — transcribes voice logs and questions in `codemix` (Hinglish/English) or native Indian scripts. |
-| **Conversational LLM (Sarvam 105B)** | `sarvam-105b-conversations` | `POST /api/voice/chat` (fitness coach + 1-tap action cards including habit check-ins), `POST /api/ai/parse-log` (natural-language meal/workout/sleep logging), `POST /api/insights/ask` (data-grounded Q&A), and `POST /api/insights/reports` (weekly fitness narrative synthesis). |
-| **Text-to-Speech (Bulbul)** | `bulbul:v4-flash` | `POST /api/voice/speak` — streams spoken voice replies and lets users listen to GRIT Intelligence answers and weekly reports. |
-| **Translate (Sarvam Translate)** | `sarvam-translate:v1` | `POST /api/insights/translate` — translates generated Weekly Personal Reports into the user's selected Indian language. |
+| **Speech-to-Text (Saaras)** | `saaras:v4` | `POST /api/voice/transcribe` — transcribes natural speech and codemix (Hinglish / regional languages) including real-world confounders like late meals or stress. |
+| **Conversational LLM (Sarvam 105B)** | `sarvam-105b-conversations` | `POST /api/voice/chat` (voice agent controlling logs + body-test check-ins/start/complete), `POST /api/ai/parse-log`, `POST /api/trials/propose` (suggests the next 2-week test), `POST /api/trials/[id]/complete` (narrates already-computed Bayesian posteriors without altering numbers), `POST /api/insights/ask`, and `POST /api/insights/reports`. |
+| **Text-to-Speech (Bulbul)** | `bulbul:v4-flash` | `POST /api/voice/speak` — streams spoken voice replies, Daily Brief playback, and audio verdicts for completed body tests (drives the live Web Audio `AnalyserNode` orb). |
+| **Translate (Sarvam Translate)** | `sarvam-translate:v1` | `POST /api/trials/[id]/translate`, `POST /api/insights/translate`, and `get_clinical_brief` inside `POST /api/mcp` — translates verdicts, weekly reports, and doctor briefs bidirectionally between English and 10 Indian languages. |
 
-*(Optional Google Gemini is retained only for food-photo vision estimation and as a fallback if Sarvam is unreachable.)*
+*(Optional Google Gemini via `@google/genai` is used only for food-photo estimation and as a fallback if Sarvam is unreachable.)*
 
 ---
 
 ## Supported Indian Languages (10 + English)
 
-Available across the **GRIT Voice Agent** (STT, LLM, TTS + localized sample prompts) and **Insights** (multilingual Q&A, Translate Report, and Listen):
+Available across the **Voice Assistant**, **Daily Brief**, **Playbook verdicts**, **Weekly Reports**, and **Bilingual Doctor Briefs (MCP)**:
 
 | Language | Native Script | BCP-47 Code |
 | :--- | :--- | :--- |
@@ -46,44 +84,51 @@ Available across the **GRIT Voice Agent** (STT, LLM, TTS + localized sample prom
 
 ## Core Features
 
-- **Personal GRIT Agent** — A skippable setup captures focus, coaching style, units, regional date/number format, week start, timezone, reminder preference, and voice/insight language. The home briefing is grounded in the day's recorded data; voice actions still require confirmation.
-- **GRIT Voice Agent** — Floating multilingual voice drawer (mic orb + text input). Speak a workout, Indian meal, water log, sleep record, or habit completion in any supported language and confirm with one tap.
-- **Fitness & Recovery Habits** — One-click starter habits (`Gym / Strength session`, `8,000+ daily steps`, `2.5 L hydration`, `Hit daily protein target`, `7h+ sleep window`), streaks, 7-day checklists, and 30-day completion heatmaps.
-- **Activity & Movement** — Track gym sessions, strength training, runs, walks, yoga, duration, distance, steps, and intensity.
-- **Sleep & Recovery** — Record bedtime, wake time, duration, quality, freshness, disturbances, and body metrics.
-- **Nutrition & Hydration** — Track meals, macros, water, and caffeine (with optional Gemini food-photo estimation).
-- **Mind & Private Journal** — Capture mood, energy, stress, and journal reflections (excluded from AI prompts unless explicitly enabled in Settings).
-- **Insights & Multilingual Weekly Reports** — Cross-metric correlations (requires ≥ 5 paired days; observational only), Sarvam-powered Q&A, weekly narrative reports, **Translate to any of the 10 Indian languages**, and **Listen via Bulbul TTS**.
-- **Installable PWA** — Web manifest and service worker (plus Android TWA support in `ANDROID_TWA.md`).
+- **Calm 1-Screen Home (`/`)** — Centered Web Audio-reactive orb (reacts to both mic amplitude and Bulbul TTS output), blur-to-crisp Daily Brief, chime mute toggle, 3 quiet cards, and a collapsible **`View full day ↓`** log view.
+- **Playbook (`/biology`)** — Sliding pill tabs with progressive disclosure:
+  - **What Works for You:** Verified outcomes with visual range bars, bidirectional Sarvam Translate, and Bulbul spoken playback.
+  - **2-Week Body Tests:** 1-tap `Did it` / `Skipped` check-ins, tactile dot matrix, hidden `+ add note` confounder pills, `+ Start new test` protocol library, and **Suggest Next Test** (Sarvam 105B).
+  - **Your Health Memory:** CSV/JSON importer for **Apple Health, Garmin, Oura, WHOOP, Health Connect, GRIT Backup**, and **Lab Biomarkers** (with auto reference-range flags) + 1-click full JSON export.
+  - **Share Safely:** Scoped, revocable, SHA-256 hashed read-only tokens for **`POST /api/mcp`** (JSON-RPC 2.0) with live in-app preview.
+- **Minimal Navigation + Deep Drilldowns** — Primary sidebar shows just **Home**, **Playbook**, and **Settings**, with **`All logs ▸`** collapsing `Sleep`, `Nutrition`, `Activity`, `Mind`, `Recovery`, `Habits`, and `Insights`.
+- **Voice-Controlled OS** — Floating voice assistant (auto-hidden on `/` to avoid duplicate orbs) supports logging water/tea/coffee, meals, sleep, activity, mood, energy, stress, habits, **and** body-test check-ins, starts, and completions — with 1-tap confirmation and beam-highlight sync feedback.
+- **Thoughtful Motion (Zero Heavy Libs)** — Real `AnalyserNode` audio-reactive orb, specular cursor-tracking borders, `tabular-nums` roll-up counters, sliding pill tabs, tactile dot-matrix pops, optional muted Web Audio micro-chimes, and full `prefers-reduced-motion` support.
 
 ---
 
-## Technology
+## Read-Only MCP Server (`/api/mcp`)
+
+GRIT exposes a read-only JSON-RPC 2.0 MCP endpoint (`initialize`, `ping`, `tools/list`, `tools/call`, plus `GET /api/mcp` metadata) authenticated via revocable `Authorization: Bearer grit_mcp_...` tokens:
+
+| Tool | Purpose |
+| :--- | :--- |
+| `get_verified_biology_ledger` | Completed 2-week tests with deterministic posterior mean, 90% CI, probability of benefit, sample counts, and optional native-language summaries. |
+| `get_active_trials` | Active tests, adherence counts, confounders, and provisional estimates. |
+| `get_vault_summary` | Compressed multi-day trends, top correlations, and latest biomarkers (strictly filtered by privacy toggles + token scopes). |
+| `get_clinical_brief` | Concise doctor-ready brief with flagged lab markers and optional Sarvam Translate bilingual summary. |
+
+---
+
+## Tech Stack
 
 | Area | Technology |
 | :--- | :--- |
 | Framework | Next.js 15 App Router |
-| UI | React 19, TypeScript, Tailwind CSS |
-| Charts | Recharts |
-| Local database | PGlite (embedded PostgreSQL in `.grit-data/pgdata`) |
-| Production database | Supabase / PostgreSQL with RLS |
+| UI & Motion | React 19, TypeScript, Tailwind CSS, Recharts, Web Audio API |
+| Local Database | PGlite (embedded PostgreSQL in `.grit-data/pgdata`) |
+| Production Database | Supabase / PostgreSQL with Row-Level Security |
 | Authentication | Supabase Auth or signed local HTTP-only sessions |
-| Primary AI | **Sarvam AI** (`saaras:v4`, `sarvam-105b-conversations`, `bulbul:v4-flash`, `sarvam-translate:v1`) |
-| Optional Vision Fallback | Google Gemini via `@google/genai` |
-| Validation & Testing | Zod, Vitest |
-
----
-
-## Requirements
-
-- Node.js 20 or newer
-- npm 10 or newer
-- A **Sarvam AI API key** (`SARVAM_API_KEY`) for voice, coaching, natural-language parsing, and translation
-- Optional: Supabase project (for hosted production mode) and Google Gemini key (for food-photo estimation)
+| AI Stack | **Sarvam AI** (`saaras:v4`, `sarvam-105b-conversations`, `bulbul:v4-flash`, `sarvam-translate:v1`) |
+| Optional Vision Fallback | Google Gemini (`@google/genai`) |
+| Validation & Testing | Zod, Vitest (6 test files, 36 tests) |
 
 ---
 
 ## Local Setup
+
+### Requirements
+- Node.js 20+ and npm 10+
+- A **Sarvam AI API key** (`SARVAM_API_KEY`)
 
 ### 1. Install dependencies
 
@@ -93,19 +138,17 @@ npm install
 
 ### 2. Configure environment variables
 
-Copy the example file:
-
 ```powershell
 Copy-Item .env.example .env.local
 ```
 
-For zero-config local PostgreSQL (PGlite), set:
+For zero-config local PostgreSQL (PGlite):
 
 ```dotenv
 GRIT_FORCE_LOCAL_PG=true
 GRIT_SESSION_SECRET=replace-with-a-long-random-secret
 
-# Required for Sarvam AI voice, coaching, parsing & translation
+# Sarvam AI (voice, reasoning, translation, spoken playback)
 SARVAM_API_KEY=your-sarvam-api-key
 SARVAM_LLM_MODEL=sarvam-105b-conversations
 SARVAM_STT_MODEL=saaras:v4
@@ -114,7 +157,7 @@ SARVAM_TTS_SPEAKER=shubh_enhi_ads
 SARVAM_TRANSLATE_MODEL=sarvam-translate:v1
 ```
 
-> Never commit `.env`, `.env.local`, or API keys. Keep all AI keys server-side only (never prefix with `NEXT_PUBLIC_`).
+> Never commit `.env`, `.env.local`, or API keys. All AI calls execute strictly on server routes.
 
 ### 3. Run the app
 
@@ -122,52 +165,57 @@ SARVAM_TRANSLATE_MODEL=sarvam-translate:v1
 npm run dev
 ```
 
-Open `http://localhost:3000`, create an account, and:
-1. Go to **Habits** and click any of the **Suggested Habits** to get started quickly.
-2. Click the floating **mic orb** (bottom right), pick any of the **10 Indian languages**, and tap a sample prompt or speak!
-3. Visit **Insights**, generate a **Weekly Personal Report**, translate it with **Sarvam Translate**, and press **Listen** for **Bulbul** playback.
+Open `http://localhost:3000`, create an account, visit **Playbook**, and click **Try Sample Data**.
 
 ---
 
-## Database Modes
+## Database Modes & Migrations
 
-GRIT selects storage in this order:
+GRIT chooses storage in this order:
 1. **Supabase** — when `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set.
 2. **Direct PostgreSQL** — when `DATABASE_URL` is set.
-3. **PGlite** — embedded local PostgreSQL otherwise (or when `GRIT_FORCE_LOCAL_PG=true`).
+3. **PGlite** — embedded local PostgreSQL otherwise (or when `GRIT_FORCE_LOCAL_PG=true`; schema auto-applies on startup).
 
-For Supabase setup, run migrations `0001` through `0005` in order from `supabase/migrations/` in the SQL editor. For direct PostgreSQL, run `node scripts/migrate.mjs`.
+For **Supabase**, run all 4 migrations in order in the SQL editor:
+1. `supabase/migrations/0001_initial_schema.sql`
+2. `supabase/migrations/0002_rls_policies.sql`
+3. `supabase/migrations/0003_biology_vault_mcp.sql`
+4. `supabase/migrations/0004_rls_biology_vault_mcp.sql`
 
----
-
-## Verification Commands
+For **direct PostgreSQL**, run:
 
 ```powershell
-npm run typecheck
-npm test
-npm run build
+node scripts/migrate.mjs
 ```
-
-Health check endpoint: `GET /api/health` (reports database connectivity, `sarvamConfigured`, and `geminiConfigured`).
 
 ---
 
 ## Deployment (Vercel)
 
 1. Push to GitHub and import into Vercel.
-2. Set environment variables:
-   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (or `DATABASE_URL`)
+2. Configure environment variables:
+   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` *(required for `/api/mcp` hashed Bearer token lookup in Supabase mode)*
    - `GRIT_SESSION_SECRET`
    - `SARVAM_API_KEY`, `SARVAM_LLM_MODEL`, `SARVAM_STT_MODEL`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER`, `SARVAM_TRANSLATE_MODEL`
    - Optional: `GEMINI_API_KEY`, `GEMINI_MODEL`
-3. Deploy and verify `https://your-app.vercel.app/api/health` returns `"ok": true` and `"sarvamConfigured": true`.
+3. Deploy and verify `GET /api/health` returns `"ok": true` and `"sarvamConfigured": true`.
 
 ---
 
-## Privacy & Safety Notes
+## Verification
 
-- All AI calls run strictly on server routes; API keys are never sent to the browser.
-- Supabase tables use owner checks and row-level security policies.
-- Journal entries and body metrics are excluded from AI prompts unless opted in from Settings.
-- Nutrition and natural-language parses are estimates that require user confirmation before saving.
-- Correlations require at least 5 paired observations and are never presented as medical diagnosis or causation.
+```powershell
+npm run typecheck   # TypeScript strict check (0 errors)
+npm test            # Vitest suite (6 files, 36 tests)
+npm run build       # Next.js production build (43 routes)
+```
+
+---
+
+## Privacy & Safety Guarantees
+
+- **Strict isolation:** Row-level security policies isolate every user's data in Supabase.
+- **Locked by default:** Journal entries and body metrics are excluded from AI prompts and MCP tools unless explicitly opted in from both user settings and token scopes.
+- **No LLM math or diagnosis:** All correlations and Bayesian N-of-1 posteriors run deterministically in TypeScript (`src/lib/analytics/`). Observations are framed as personal evidence — never medical diagnosis or causation.
+- **Portable ownership:** Full JSON export (`grit-open-vault/1.0`) and account deletion are available anytime in Settings.
+- **Red-flag escalation:** Urgent symptoms (e.g., chest pain, severe breathing trouble, fainting) bypass coaching and direct users to seek immediate medical care.
