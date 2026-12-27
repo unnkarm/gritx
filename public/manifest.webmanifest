@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "GRIT — Body & Mind OS",
+  "name": "GRIT",
   "short_name": "GRIT",
-  "description": "Know yourself. Track your progress. Stay consistent. Personal Body & Mind Tracking OS.",
+  "description": "Health advice, proven on you. A calm, voice-first health assistant.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

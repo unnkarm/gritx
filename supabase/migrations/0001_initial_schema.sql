@@ -1,4 +1,4 @@
--- GRIT Personal Body & Mind OS — Initial PostgreSQL Schema
+-- GRIT — Initial PostgreSQL Schema
 -- Compatible with Supabase PostgreSQL 15+ and standalone PostgreSQL / PGlite
 
 -- Local authentication fallback table (used only when Supabase Auth is not configured)

@@ -96,7 +96,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 GRIT
               </div>
               <div className="font-mono-ui text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)] mt-1">
-                Body &amp; Mind OS
+                Health Assistant
               </div>
             </div>
           </Link>

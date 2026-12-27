@@ -1,7 +1,7 @@
 {
   "packageId": "xyz.grit.twa",
   "host": "YOUR-VERCEL-DOMAIN.vercel.app",
-  "name": "GRIT — Body & Mind OS",
+  "name": "GRIT",
   "launcherName": "GRIT",
   "display": "standalone",
   "themeColor": "#0A0A0A",

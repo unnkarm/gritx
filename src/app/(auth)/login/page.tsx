@@ -68,7 +68,7 @@ export default function LoginPage() {
           <div className="flex items-center gap-3">
             <GritLogoMark className="w-9 h-9" inverted />
             <div className="font-mono-ui text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
-              Personal Body &amp; Mind OS
+              Health advice, proven on you.
             </div>
           </div>
           <h1 className="font-display text-5xl font-light tracking-tight text-[var(--text-1)]">
