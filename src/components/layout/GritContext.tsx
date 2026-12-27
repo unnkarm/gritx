@@ -37,12 +37,13 @@ export function GritProvider({
 
   const refreshSettings = useCallback(async () => {
     const res = await fetch("/api/settings");
-    if (res.ok) {
-      const data = await res.json();
-      setProfile(data.profile);
-      setPreferences(data.preferences);
-      setGoals(data.goals);
+    if (!res.ok) {
+      throw new Error("Failed to refresh GRIT settings.");
     }
+    const data = await res.json();
+    setProfile(data.profile);
+    setPreferences(data.preferences);
+    setGoals(data.goals);
   }, []);
 
   const setQuickAddOpen = useCallback((open: boolean, initialTab?: string) => {

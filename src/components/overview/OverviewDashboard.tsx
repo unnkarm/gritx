@@ -1,9 +1,30 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Plus, ChevronLeft, ChevronRight, Check } from "lucide-react";
+import {
+  Plus,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  Mic,
+  Volume2,
+  Square,
+  Lock,
+  ArrowRight,
+  Bell,
+  BellOff,
+} from "lucide-react";
 import { useGrit } from "@/components/layout/GritContext";
+import { AudioReactiveOrb } from "@/components/ui/AudioReactiveOrb";
+import {
+  isSoundEnabled,
+  playMicroChime,
+  setSoundEnabled,
+  startAudioAmplitudeMeter,
+  useCountUp,
+} from "@/lib/utils/motion";
+import { cn } from "@/lib/utils/cn";
 import {
   Button,
   EmptyState,
@@ -13,6 +34,7 @@ import {
 import {
   addDaysToDateKey,
   formatDurationMinutes,
+  formatNumber,
   getDateKeyInTimezone,
 } from "@/lib/utils/dates";
 import { formatFluidVolume } from "@/lib/utils/units";
@@ -63,11 +85,100 @@ interface OverviewData {
   timeline: TimelineEvent[];
 }
 
-export function OverviewDashboard({ initialData }: { initialData: OverviewData }) {
-  const { setQuickAddOpen, preferences } = useGrit();
+export interface PlaybookSummary {
+  activeCount: number;
+  provenCount: number;
+  labCount: number;
+  sarvamConfigured: boolean;
+  activeTrial: {
+    title: string;
+    daysLogged: number;
+    targetDays: number;
+    likelihoodHelpsPct: number;
+  } | null;
+  provenTrial: {
+    title: string;
+    deltaText: string;
+    likelihoodHelpsPct: number;
+  } | null;
+}
+
+export function OverviewDashboard({
+  initialData,
+  playbookSummary,
+}: {
+  initialData: OverviewData;
+  playbookSummary?: PlaybookSummary;
+}) {
+  const { setQuickAddOpen, preferences, profile } = useGrit();
   const [data, setData] = useState<OverviewData>(initialData);
   const [selectedDate, setSelectedDate] = useState<string>(initialData.dateKey);
   const [loading, setLoading] = useState(false);
+  const [showFullDay, setShowFullDay] = useState(false);
+  const [speakingBrief, setSpeakingBrief] = useState(false);
+  const [briefAmplitude, setBriefAmplitude] = useState(0);
+  const [beamPulse, setBeamPulse] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+  const briefAudioRef = useRef<HTMLAudioElement | null>(null);
+  const briefUrlRef = useRef<string | null>(null);
+  const briefMeterStopRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    setSoundOn(isSoundEnabled());
+    const onSoundChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ enabled: boolean }>).detail;
+      if (typeof detail?.enabled === "boolean") setSoundOn(detail.enabled);
+    };
+    window.addEventListener("grit:sound-changed", onSoundChange);
+    return () => window.removeEventListener("grit:sound-changed", onSoundChange);
+  }, []);
+
+  useEffect(() => {
+    const onBeam = () => {
+      setBeamPulse(false);
+      requestAnimationFrame(() => setBeamPulse(true));
+      const t = window.setTimeout(() => setBeamPulse(false), 1350);
+      return () => window.clearTimeout(t);
+    };
+    window.addEventListener("grit:beam-update", onBeam);
+    return () => window.removeEventListener("grit:beam-update", onBeam);
+  }, []);
+
+  const stopBrief = () => {
+    if (briefMeterStopRef.current) {
+      briefMeterStopRef.current();
+      briefMeterStopRef.current = null;
+    }
+    setBriefAmplitude(0);
+    if (briefAudioRef.current) {
+      briefAudioRef.current.pause();
+      briefAudioRef.current.src = "";
+      briefAudioRef.current = null;
+    }
+    if (briefUrlRef.current) {
+      URL.revokeObjectURL(briefUrlRef.current);
+      briefUrlRef.current = null;
+    }
+    setSpeakingBrief(false);
+  };
+
+  useEffect(() => () => stopBrief(), []);
+
+  const openVoiceWith = (prompt?: string) => {
+    playMicroChime("wake");
+    window.dispatchEvent(new CustomEvent("grit:open-voice", { detail: { prompt } }));
+  };
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundEnabled(next);
+    setSoundOn(next);
+    if (next) playMicroChime("subtle");
+  };
+
+  const animatedLabCount = useCountUp(playbookSummary?.labCount ?? 0, 720);
+  const animatedDaysLogged = useCountUp(playbookSummary?.activeTrial?.daysLogged ?? 0, 680);
+  const animatedCertainty = useCountUp(playbookSummary?.provenTrial?.likelihoodHelpsPct ?? 0, 760);
 
   const loadDate = useCallback(async (dateKey: string) => {
     setLoading(true);
@@ -130,15 +241,23 @@ export function OverviewDashboard({ initialData }: { initialData: OverviewData }
     },
     {
       label: "Calories",
-      value: m.caloriesConsumed !== null ? `${m.caloriesConsumed}` : "—",
+      value:
+        m.caloriesConsumed !== null
+          ? formatNumber(m.caloriesConsumed, preferences.regional_format)
+          : "—",
       sub: m.caloriesConsumed !== null ? "kcal consumed" : "No meals logged",
       hasData: m.caloriesConsumed !== null,
       href: "/nutrition",
     },
     {
       label: "Protein",
-      value: m.proteinConsumedG !== null ? `${m.proteinConsumedG} g` : "—",
-      sub: g.protein_g_target ? `Goal ${g.protein_g_target} g` : "Macro intake",
+      value:
+        m.proteinConsumedG !== null
+          ? `${formatNumber(m.proteinConsumedG, preferences.regional_format)} g`
+          : "—",
+      sub: g.protein_g_target
+        ? `Goal ${formatNumber(g.protein_g_target, preferences.regional_format)} g`
+        : "Macro intake",
       hasData: m.proteinConsumedG !== null,
       href: "/nutrition",
     },
@@ -156,8 +275,10 @@ export function OverviewDashboard({ initialData }: { initialData: OverviewData }
     },
     {
       label: "Steps",
-      value: m.steps !== null ? m.steps.toLocaleString() : "—",
-      sub: g.steps_target ? `Goal ${g.steps_target.toLocaleString()}` : "Daily movement",
+      value: m.steps !== null ? formatNumber(m.steps, preferences.regional_format) : "—",
+      sub: g.steps_target
+        ? `Goal ${formatNumber(g.steps_target, preferences.regional_format)}`
+        : "Daily movement",
       hasData: m.steps !== null,
       href: "/activity",
     },
@@ -201,38 +322,289 @@ export function OverviewDashboard({ initialData }: { initialData: OverviewData }
     m.moodLabel,
   ].filter((v) => v !== null).length;
 
-  return (
-    <div className="space-y-8">
-      {/* Editorial Header */}
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-[var(--border)]">
-        <div className="space-y-2">
-          <div className="flex items-center gap-3 font-mono-ui text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-            <span>GRIT</span>
-            <span>·</span>
-            <span>{data.formattedDate}</span>
-          </div>
-          <h1 className="font-display text-4xl sm:text-5xl font-light tracking-tight text-[var(--text-1)]">
-            {data.greeting}
-          </h1>
-          <p className="font-serif-editorial text-sm text-[var(--text-2)]">
-            Your health, one day at a time.{" "}
-            <span className="font-mono-ui text-xs text-[var(--text-muted)]">
-              ({loggedSignalsCount}/5 core domains logged
-              {data.habitsSummary.total > 0
-                ? ` · ${data.habitsSummary.completed}/${data.habitsSummary.total} habits`
-                : ""}
-              )
-            </span>
-          </p>
-        </div>
+  const focusBriefing = (() => {
+    switch (preferences.primary_focus) {
+      case "sleep":
+        return {
+          focus: "Sleep & recovery",
+          summary:
+            m.sleepDurationMinutes !== null
+              ? `You logged ${formatDurationMinutes(m.sleepDurationMinutes)} of sleep for this day.`
+              : "There is no sleep entry in the selected day's records.",
+          action: m.sleepDurationMinutes !== null ? "Review sleep" : "Log sleep",
+          tab: m.sleepDurationMinutes !== null ? undefined : "sleep",
+          href: m.sleepDurationMinutes !== null ? "/sleep" : undefined,
+        };
+      case "nutrition":
+        return {
+          focus: "Nutrition & hydration",
+          summary:
+            m.caloriesConsumed !== null || m.waterIntakeMl !== null
+              ? `${m.caloriesConsumed !== null ? `${formatNumber(m.caloriesConsumed, preferences.regional_format)} kcal from meals` : "No meals logged"}${m.waterIntakeMl !== null ? ` · ${formatNumber(m.waterIntakeMl, preferences.regional_format)} ml water` : ""}.`
+              : "There are no meal or water entries in the selected day's records.",
+          action: m.caloriesConsumed === null ? "Log a meal" : "Review nutrition",
+          tab: m.caloriesConsumed === null ? "meal" : undefined,
+          href: m.caloriesConsumed !== null ? "/nutrition" : undefined,
+        };
+      case "movement":
+        return {
+          focus: "Movement",
+          summary:
+            m.exerciseMinutes !== null || m.steps !== null
+              ? `${m.exerciseMinutes !== null ? `${formatNumber(m.exerciseMinutes, preferences.regional_format)} minutes of activity` : "No activity duration logged"}${m.steps !== null ? ` · ${formatNumber(m.steps, preferences.regional_format)} steps` : ""}.`
+              : "There is no movement entry in the selected day's records.",
+          action: m.exerciseMinutes === null && m.steps === null ? "Log movement" : "Review activity",
+          tab:
+            m.exerciseMinutes === null && m.steps === null ? "activity" : undefined,
+          href:
+            m.exerciseMinutes !== null || m.steps !== null ? "/activity" : undefined,
+        };
+      case "mindfulness":
+        return {
+          focus: "Mood & mindfulness",
+          summary: m.moodLabel
+            ? `Your recorded check-in is ${m.moodLabel}${m.moodIntensity !== null ? `, intensity ${m.moodIntensity}/10` : ""}.`
+            : "There is no mood check-in in the selected day's records.",
+          action: m.moodLabel ? "Review check-in" : "Check in",
+          tab: m.moodLabel ? undefined : "mood",
+          href: m.moodLabel ? "/mind" : undefined,
+        };
+      case "habits":
+        return {
+          focus: "Daily habits",
+          summary:
+            data.habitsSummary.total > 0
+              ? `${data.habitsSummary.completed} of ${data.habitsSummary.total} habits are marked complete for this day.`
+              : "You have not added any habits yet.",
+          action: data.habitsSummary.total > 0 ? "Review habits" : "Set up a habit",
+          href: "/habits",
+        };
+      default: {
+        const nextUnlogged = [
+          { logged: m.sleepDurationMinutes !== null, label: "sleep", tab: "sleep" },
+          { logged: m.caloriesConsumed !== null, label: "a meal", tab: "meal" },
+          { logged: m.waterIntakeMl !== null, label: "water", tab: "water" },
+          { logged: m.exerciseMinutes !== null, label: "movement", tab: "activity" },
+          { logged: m.moodLabel !== null, label: "a mood check-in", tab: "mood" },
+        ].find((signal) => !signal.logged);
+        return {
+          focus: "Consistency",
+          summary:
+            loggedSignalsCount === 5
+              ? `There are entries across all five core domains for this day.`
+              : `${loggedSignalsCount} of 5 core domains have entries for this day.`,
+          action: nextUnlogged ? `Log ${nextUnlogged.label}` : "Review insights",
+          tab: nextUnlogged?.tab,
+          href: nextUnlogged ? undefined : "/insights",
+        };
+      }
+    }
+  })();
 
-        <div className="flex flex-wrap items-center gap-2">
+  const displayName = profile.display_name.trim().split(/\s+/)[0];
+
+  const morningBriefText = (() => {
+    const parts: string[] = [focusBriefing.summary];
+    if (selectedDate === todayKey && playbookSummary?.activeTrial) {
+      parts.push(
+        `Your body test "${playbookSummary.activeTrial.title}" is on day ${playbookSummary.activeTrial.daysLogged} of ${playbookSummary.activeTrial.targetDays}.`
+      );
+    }
+    if (selectedDate === todayKey && playbookSummary?.provenTrial) {
+      parts.push(
+        `Proven so far: ${playbookSummary.provenTrial.title} (${playbookSummary.provenTrial.deltaText}).`
+      );
+    }
+    return parts.join(" ");
+  })();
+
+  const speakMorningBrief = async () => {
+    if (speakingBrief) {
+      stopBrief();
+      return;
+    }
+    setSpeakingBrief(true);
+    try {
+      const res = await fetch("/api/voice/speak", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: morningBriefText,
+          languageCode: preferences.assistant_language || "en-IN",
+        }),
+      });
+      if (!res.ok) {
+        stopBrief();
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      briefUrlRef.current = url;
+      const audio = new Audio(url);
+      briefAudioRef.current = audio;
+      briefMeterStopRef.current = startAudioAmplitudeMeter(audio, setBriefAmplitude);
+      audio.onended = stopBrief;
+      audio.onerror = stopBrief;
+      await audio.play();
+    } catch {
+      stopBrief();
+    }
+  };
+
+  return (
+    <div className="dashboard-route-enter space-y-8">
+      {/* Minimal Top Row */}
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <div className="font-mono-ui text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+            <span lang={preferences.regional_format} dir="auto">
+              {data.formattedDate}
+            </span>
+          </div>
+          <h1 className="font-display text-3xl sm:text-4xl font-light tracking-tight text-[var(--text-1)] mt-1">
+            {data.greeting} {displayName && displayName !== "GRIT" ? displayName : ""}
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={toggleSound}
+          aria-label={soundOn ? "Mute UI chimes" : "Enable UI chimes"}
+          title={soundOn ? "Chimes ON" : "Chimes muted"}
+          className="h-8 w-8 inline-flex items-center justify-center rounded-[4px] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-1)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+        >
+          {soundOn ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
+        </button>
+      </header>
+
+      {/* Calm 1-Screen Voice Centerpiece */}
+      <Surface
+        className={cn(
+          "dashboard-card-enter px-6 py-10 sm:py-14 flex flex-col items-center text-center space-y-5",
+          beamPulse && "grit-beam-highlight"
+        )}
+      >
+        <AudioReactiveOrb
+          state={speakingBrief ? "speaking" : "idle"}
+          amplitude={briefAmplitude}
+          size="lg"
+          onClick={() => (speakingBrief ? stopBrief() : openVoiceWith())}
+          ariaLabel={speakingBrief ? "Stop daily brief" : "Speak to GRIT"}
+        />
+
+        <p
+          key={focusBriefing.summary}
+          className="brief-blur-reveal font-serif-editorial text-base sm:text-lg text-[var(--text-1)] leading-relaxed max-w-lg"
+        >
+          {focusBriefing.summary}
+        </p>
+
+        <div className="flex items-center gap-4 font-mono-ui text-[11px] text-[var(--text-muted)]">
+          <button
+            type="button"
+            onClick={speakMorningBrief}
+            className="inline-flex items-center gap-1.5 text-[var(--text-2)] hover:text-[var(--text-1)] transition-colors cursor-pointer"
+          >
+            {speakingBrief ? <Square className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5" />}
+            {speakingBrief ? "Stop" : "Listen"}
+          </button>
+          <span>·</span>
+          <span className="inline-flex items-center gap-1">
+            <Lock className="w-3 h-3" />
+            Journal {preferences.ai_share_journal ? "shared" : "locked"}
+          </span>
+          {beamPulse ? (
+            <>
+              <span>·</span>
+              <span className="text-[var(--text-1)]">Synced</span>
+            </>
+          ) : null}
+        </div>
+      </Surface>
+
+      {/* 3 Minimal Cards */}
+      <div className="grid sm:grid-cols-3 gap-3">
+        <button
+          type="button"
+          onClick={() => setShowFullDay(true)}
+          className="grit-specular group text-left border border-[var(--border)] bg-[var(--surface-1)] rounded-[4px] p-4 hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+        >
+          <div className="font-mono-ui text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+            Today
+          </div>
+          <div className="mt-1.5 font-display text-xl font-light text-[var(--text-1)] tabular-nums">
+            {loggedSignalsCount}/5 logged
+          </div>
+          <div className="mt-1 font-mono-ui text-[10px] text-[var(--text-muted)] flex items-center justify-between">
+            <span>
+              {data.habitsSummary.total > 0
+                ? `${data.habitsSummary.completed}/${data.habitsSummary.total} habits`
+                : "Tap to view day"}
+            </span>
+            <ArrowRight className="w-3 h-3 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+          </div>
+        </button>
+
+        <Link
+          href="/biology"
+          className="grit-specular group border border-[var(--border)] bg-[var(--surface-1)] rounded-[4px] p-4 hover:border-[var(--border-strong)] transition-colors"
+        >
+          <div className="font-mono-ui text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+            Active Test
+          </div>
+          <div className="mt-1.5 text-sm text-[var(--text-1)] truncate">
+            {playbookSummary?.activeTrial?.title ?? "Start a 2-week test"}
+          </div>
+          <div className="mt-1.5 font-mono-ui text-[10px] text-[var(--text-muted)] flex items-center justify-between">
+            <span className="tabular-nums">
+              {playbookSummary?.activeTrial
+                ? `Day ${Math.round(animatedDaysLogged)}/${playbookSummary.activeTrial.targetDays}`
+                : "Pick one"}
+            </span>
+            <ArrowRight className="w-3 h-3 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+          </div>
+        </Link>
+
+        <Link
+          href="/biology"
+          className="grit-specular group border border-[var(--border)] bg-[var(--surface-1)] rounded-[4px] p-4 hover:border-[var(--border-strong)] transition-colors"
+        >
+          <div className="font-mono-ui text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+            What Works
+          </div>
+          <div className="mt-1.5 text-sm text-[var(--text-1)] truncate">
+            {playbookSummary?.provenTrial?.title ?? `${Math.round(animatedLabCount)} lab markers`}
+          </div>
+          <div className="mt-1.5 font-mono-ui text-[10px] text-[var(--text-muted)] flex items-center justify-between">
+            <span className="tabular-nums">
+              {playbookSummary?.provenTrial
+                ? `${playbookSummary.provenTrial.deltaText} · ${Math.round(animatedCertainty)}% sure`
+                : "Open Playbook"}
+            </span>
+            <ArrowRight className="w-3 h-3 opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+          </div>
+        </Link>
+      </div>
+
+      {/* Progressive Disclosure Toggle */}
+      <div className="flex justify-center pt-1">
+        <button
+          type="button"
+          onClick={() => setShowFullDay((v) => !v)}
+          className="font-mono-ui text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)] hover:text-[var(--text-1)] transition-colors cursor-pointer"
+        >
+          {showFullDay ? "Hide full day ↑" : "View full day ↓"}
+        </button>
+      </div>
+
+      {showFullDay ? (
+      <div className="dashboard-route-enter space-y-8 pt-4 border-t border-[var(--border)]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center border border-[var(--border)] rounded-[4px] bg-[var(--surface-1)]">
             <button
               type="button"
               onClick={() => changeDate(-1)}
               aria-label="Previous day"
-              className="h-9 px-2.5 text-[var(--text-2)] hover:text-[var(--text-1)] cursor-pointer"
+              className="h-8 px-2.5 text-[var(--text-2)] hover:text-[var(--text-1)] cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -246,25 +618,23 @@ export function OverviewDashboard({ initialData }: { initialData: OverviewData }
                   loadDate(e.target.value);
                 }
               }}
-              className="h-9 bg-transparent px-2 font-mono-ui text-xs text-[var(--text-1)] focus:outline-none"
+              className="h-8 bg-transparent px-2 font-mono-ui text-xs text-[var(--text-1)] focus:outline-none"
             />
             <button
               type="button"
               onClick={() => changeDate(1)}
               disabled={selectedDate >= todayKey}
               aria-label="Next day"
-              className="h-9 px-2.5 text-[var(--text-2)] hover:text-[var(--text-1)] disabled:opacity-30 cursor-pointer"
+              className="h-8 px-2.5 text-[var(--text-2)] hover:text-[var(--text-1)] disabled:opacity-30 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
-
-          <Button variant="primary" onClick={() => setQuickAddOpen(true, "meal")}>
+          <Button size="sm" variant="primary" onClick={() => setQuickAddOpen(true, "meal")}>
             <Plus className="w-3.5 h-3.5" />
             Quick Add
           </Button>
         </div>
-      </header>
 
       {/* Quick Actions Bar */}
       <section aria-label="Quick actions" className="flex flex-wrap gap-2">
@@ -288,36 +658,34 @@ export function OverviewDashboard({ initialData }: { initialData: OverviewData }
             + Habit
           </Button>
         </Link>
-        <Link href="/mind">
-          <Button size="sm" type="button">
-            + Journal
-          </Button>
-        </Link>
         <Button size="sm" onClick={() => setQuickAddOpen(true, "nl")}>
           AI Natural Log
         </Button>
       </section>
 
-      {/* 10 Daily Metrics Grid */}
-      <section aria-label="Daily metrics" className={loading ? "opacity-60 transition-opacity" : ""}>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <details
+        aria-label="Daily metrics"
+        className={loading ? "opacity-60 transition-opacity" : ""}
+      >
+        <summary className="cursor-pointer list-none border-b border-[var(--border)] py-3 font-mono-ui text-xs text-[var(--text-2)] hover:text-[var(--text-1)]">
+          Explore all {metricCards.length} metrics
+        </summary>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {metricCards.map((card) => (
             <Link key={card.label} href={card.href} className="group block">
-              <Surface className="p-4 h-full transition-colors group-hover:border-[var(--border-strong)] group-hover:bg-[var(--surface-2)]">
+              <Surface className="dashboard-card-enter h-full p-4 transition-colors group-hover:border-[var(--border-strong)] group-hover:bg-[var(--surface-2)]">
                 <div className="font-mono-ui text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                   {card.label}
                 </div>
-                <div className="font-mono-ui text-2xl font-medium text-[var(--text-1)] mt-2 tabular-nums">
+                <div className="mt-2 font-mono-ui text-2xl font-medium tabular-nums text-[var(--text-1)]">
                   {card.value}
                 </div>
-                <div className="text-[11px] text-[var(--text-2)] mt-1 truncate">
-                  {card.hasData ? card.sub : card.sub}
-                </div>
+                <div className="mt-1 truncate text-[11px] text-[var(--text-2)]">{card.sub}</div>
               </Surface>
             </Link>
           ))}
         </div>
-      </section>
+      </details>
 
       {/* Chronological Timeline & Daily Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -362,6 +730,11 @@ export function OverviewDashboard({ initialData }: { initialData: OverviewData }
                       <span className="font-mono-ui text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)] border border-[var(--border)] px-1.5 py-0.2">
                         {ev.module}
                       </span>
+                      {ev.estimated ? (
+                        <span className="font-mono-ui text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)] border border-[var(--border)] px-1.5 py-0.2">
+                          Estimate
+                        </span>
+                      ) : null}
                     </div>
                     <p className="text-xs text-[var(--text-2)] mt-0.5 truncate">{ev.detail}</p>
                   </div>
@@ -504,6 +877,8 @@ export function OverviewDashboard({ initialData }: { initialData: OverviewData }
           </Surface>
         </div>
       </div>
+      </div>
+      ) : null}
     </div>
   );
 }

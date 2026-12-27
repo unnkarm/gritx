@@ -27,6 +27,12 @@ function mapPreferences(row: Record<string, unknown>): UserPreferences {
     user_id: String(row.user_id),
     unit_system: (row.unit_system as UserPreferences["unit_system"]) ?? "metric",
     timezone: String(row.timezone ?? "UTC"),
+    regional_format: (row.regional_format as UserPreferences["regional_format"]) ?? "en-GB",
+    week_start: (row.week_start as UserPreferences["week_start"]) ?? "monday",
+    assistant_language: String(row.assistant_language ?? "en-IN"),
+    primary_focus: (row.primary_focus as UserPreferences["primary_focus"]) ?? "consistency",
+    coaching_style: (row.coaching_style as UserPreferences["coaching_style"]) ?? "supportive",
+    onboarding_completed: Boolean(row.onboarding_completed ?? false),
     theme: (row.theme as UserPreferences["theme"]) ?? "dark",
     ai_enabled: Boolean(row.ai_enabled ?? true),
     ai_share_journal: Boolean(row.ai_share_journal ?? false),
@@ -86,6 +92,12 @@ export async function updateUserSettings(
         UserPreferences,
         | "unit_system"
         | "timezone"
+        | "regional_format"
+        | "week_start"
+        | "assistant_language"
+        | "primary_focus"
+        | "coaching_style"
+        | "onboarding_completed"
         | "theme"
         | "ai_enabled"
         | "ai_share_journal"

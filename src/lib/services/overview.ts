@@ -7,6 +7,7 @@ import { listRecoveryData } from "./recovery";
 import { listHabitsWithStats } from "./habits";
 import {
   formatEditorialDate,
+  formatNumber,
   getDateKeyInTimezone,
   getTimeBasedGreeting,
   getTimeInTimezone,
@@ -61,7 +62,7 @@ export async function getOverviewSnapshot(userId: string, requestedDate?: string
   for (const s of sleep) {
     timeline.push({
       id: `wake-${s.id}`,
-      time: getTimeInTimezone(s.wake_time, tz),
+      time: getTimeInTimezone(s.wake_time, tz, settings.preferences.regional_format),
       timestamp: s.wake_time,
       module: "sleep",
       title: "Wake-up",
@@ -78,11 +79,12 @@ export async function getOverviewSnapshot(userId: string, requestedDate?: string
     const label = m.category.charAt(0).toUpperCase() + m.category.slice(1);
     timeline.push({
       id: `meal-${m.id}`,
-      time: getTimeInTimezone(m.logged_at, tz),
+      time: getTimeInTimezone(m.logged_at, tz, settings.preferences.regional_format),
       timestamp: m.logged_at,
       module: "nutrition",
       title: m.title ? `${label}: ${m.title}` : label,
-      detail: `${m.items.map((i) => i.name).join(", ")} · ${cals} kcal · ${prot}g protein`,
+      detail: `${m.items.map((i) => i.name).join(", ")} · ${formatNumber(cals, settings.preferences.regional_format)} kcal · ${formatNumber(prot, settings.preferences.regional_format)}g protein`,
+      estimated: m.is_estimate || m.items.some((item) => item.is_estimate),
       href: "/nutrition",
     });
   }
@@ -90,7 +92,7 @@ export async function getOverviewSnapshot(userId: string, requestedDate?: string
   for (const w of water) {
     timeline.push({
       id: `water-${w.id}`,
-      time: getTimeInTimezone(w.logged_at, tz),
+      time: getTimeInTimezone(w.logged_at, tz, settings.preferences.regional_format),
       timestamp: w.logged_at,
       module: "water",
       title: w.beverage_type === "water" ? "Water intake" : `${w.beverage_type} logged`,
@@ -103,12 +105,12 @@ export async function getOverviewSnapshot(userId: string, requestedDate?: string
     const typeLabel = a.activity_type.replace("_", " ");
     timeline.push({
       id: `act-${a.id}`,
-      time: getTimeInTimezone(a.start_time, tz),
+      time: getTimeInTimezone(a.start_time, tz, settings.preferences.regional_format),
       timestamp: a.start_time,
       module: "activity",
       title: a.title || typeLabel.charAt(0).toUpperCase() + typeLabel.slice(1),
-      detail: `${a.duration_minutes} min${a.distance_km ? ` · ${a.distance_km} km` : ""}${
-        a.steps ? ` · ${a.steps.toLocaleString()} steps` : ""
+      detail: `${a.duration_minutes} min${a.distance_km ? ` · ${formatNumber(a.distance_km, settings.preferences.regional_format)} km` : ""}${
+        a.steps ? ` · ${formatNumber(a.steps, settings.preferences.regional_format)} steps` : ""
       }`,
       href: "/activity",
     });
@@ -117,7 +119,7 @@ export async function getOverviewSnapshot(userId: string, requestedDate?: string
   for (const mo of mind.moods) {
     timeline.push({
       id: `mood-${mo.id}`,
-      time: getTimeInTimezone(mo.logged_at, tz),
+      time: getTimeInTimezone(mo.logged_at, tz, settings.preferences.regional_format),
       timestamp: mo.logged_at,
       module: "mind",
       title: `Mood check-in: ${mo.custom_label || mo.mood_label}`,
@@ -129,7 +131,7 @@ export async function getOverviewSnapshot(userId: string, requestedDate?: string
   for (const r of recovery.recoveryLogs) {
     timeline.push({
       id: `rec-${r.id}`,
-      time: getTimeInTimezone(r.recorded_at, tz),
+      time: getTimeInTimezone(r.recorded_at, tz, settings.preferences.regional_format),
       timestamp: r.recorded_at,
       module: "recovery",
       title: "Recovery check-in",
@@ -146,7 +148,7 @@ export async function getOverviewSnapshot(userId: string, requestedDate?: string
   return {
     dateKey,
     greeting: getTimeBasedGreeting(now, tz),
-    formattedDate: formatEditorialDate(dateKey, tz),
+    formattedDate: formatEditorialDate(dateKey, tz, settings.preferences.regional_format),
     timezone: tz,
     unitSystem: settings.preferences.unit_system,
     goals: settings.goals,

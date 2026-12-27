@@ -12,6 +12,17 @@ export function isValidTimezone(tz: string): boolean {
   }
 }
 
+export function isValidLocale(locale: string): boolean {
+  try {
+    return (
+      Intl.DateTimeFormat.supportedLocalesOf([locale]).length === 1 &&
+      Intl.NumberFormat.supportedLocalesOf([locale]).length === 1
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function getDateKeyInTimezone(date: Date | string, timeZone = "UTC"): string {
   const d = typeof date === "string" ? new Date(date) : date;
   const tz = isValidTimezone(timeZone) ? timeZone : "UTC";
@@ -28,14 +39,17 @@ export function getDateKeyInTimezone(date: Date | string, timeZone = "UTC"): str
   return `${year}-${month}-${day}`;
 }
 
-export function getTimeInTimezone(date: Date | string, timeZone = "UTC"): string {
+export function getTimeInTimezone(
+  date: Date | string,
+  timeZone = "UTC",
+  locale = "en-GB"
+): string {
   const d = typeof date === "string" ? new Date(date) : date;
   const tz = isValidTimezone(timeZone) ? timeZone : "UTC";
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: tz,
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
   }).format(d);
 }
 
@@ -58,17 +72,40 @@ export function getTimeBasedGreeting(date: Date | string, timeZone = "UTC"): str
   return "Good night.";
 }
 
-export function formatEditorialDate(dateKey: string, timeZone = "UTC"): string {
+export function formatEditorialDate(
+  dateKey: string,
+  timeZone = "UTC",
+  locale = "en-GB"
+): string {
+  return formatLocalizedDate(dateKey, timeZone, locale);
+}
+
+export function formatLocalizedDate(
+  dateKey: string,
+  _timeZone = "UTC",
+  locale = "en-GB"
+): string {
   const [y, m, d] = dateKey.split("-").map(Number);
   if (!y || !m || !d) return dateKey;
   const utcMidday = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-  const tz = isValidTimezone(timeZone) ? timeZone : "UTC";
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: tz,
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: "UTC",
     weekday: "long",
     day: "numeric",
     month: "long",
   }).format(utcMidday);
+}
+
+export function getWeekStartDateKey(dateKey: string, weekStart: "sunday" | "monday"): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day, 12));
+  const firstDay = weekStart === "sunday" ? 0 : 1;
+  const offset = (date.getUTCDay() - firstDay + 7) % 7;
+  return addDaysToDateKey(dateKey, -offset);
+}
+
+export function formatNumber(value: number, locale = "en-GB"): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
 }
 
 export function addDaysToDateKey(dateKey: string, deltaDays: number): string {

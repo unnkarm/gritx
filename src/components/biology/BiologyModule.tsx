@@ -1,14 +1,16 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
+  Code2,
   Copy,
   Database,
   Download,
   FlaskConical,
   Globe,
   KeyRound,
+  Lock,
   Play,
   Plus,
   ShieldCheck,
@@ -36,14 +38,17 @@ import {
   type TrialProtocolTemplate,
 } from "@/lib/analytics/bayesian-trials";
 import { cn } from "@/lib/utils/cn";
+import { addDaysToDateKey } from "@/lib/utils/dates";
+import { playMicroChime } from "@/lib/utils/motion";
 import type {
   BiomarkerRecord,
   McpTokenPublic,
   NOf1TrialWithStats,
+  TrialVerdict,
   VaultImportResult,
 } from "@/types/grit";
 
-type BiologyTab = "ledger" | "trials" | "vault" | "mcp";
+type PlaybookTab = "ledger" | "trials" | "vault" | "mcp";
 
 interface BiologyInitialData {
   trials: NOf1TrialWithStats[];
@@ -54,16 +59,59 @@ interface BiologyInitialData {
   todayKey: string;
 }
 
+function humanVerdictLabel(verdict: TrialVerdict): string {
+  switch (verdict) {
+    case "verified_helps":
+      return "Proven to help";
+    case "hurts":
+      return "Likely hurts";
+    case "no_clear_effect":
+      return "No clear difference";
+    default:
+      return "Still learning";
+  }
+}
+
+function humanMetricLabel(metric: string): string {
+  return metric
+    .replace(/_/g, " ")
+    .replace(/\bminutes\b/g, "")
+    .replace(/\blevel\b/g, "")
+    .replace(/\bintensity\b/g, "")
+    .trim();
+}
+
+function humanConfounderLabel(tag: string): string {
+  const map: Record<string, string> = {
+    high_stress: "Stressful day",
+    late_dinner: "Late dinner",
+    caffeine_late: "Late tea/coffee",
+    travel: "Travel",
+    screen_late: "Late screens",
+    alcohol: "Alcohol",
+    poor_sleep: "Rough sleep",
+    illness: "Feeling unwell",
+    heavy_meal: "Heavy meal",
+    deadline: "Work deadline",
+    nap: "Afternoon nap",
+    skipped_workout: "Skipped workout",
+    family_event: "Late event",
+  };
+  return map[tag] ?? tag.replace(/_/g, " ");
+}
+
 function CredibleIntervalBar({
   low,
   high,
   mean,
   higherIsBetter,
+  showNumbers,
 }: {
   low: number;
   high: number;
   mean: number;
   higherIsBetter: boolean;
+  showNumbers: boolean;
 }) {
   const maxAbs = Math.max(Math.abs(low), Math.abs(high), Math.abs(mean), 0.5) * 1.15;
   const toPct = (v: number) => Math.max(0, Math.min(100, ((v + maxAbs) / (2 * maxAbs)) * 100));
@@ -79,11 +127,11 @@ function CredibleIntervalBar({
         <div
           className="absolute top-0 bottom-0 w-px bg-[var(--text-muted)]"
           style={{ left: `${zero}%` }}
-          title="Zero effect line"
+          title="No change"
         />
         <div
           className={cn(
-            "absolute top-0.5 bottom-0.5 rounded-[1px]",
+            "absolute top-0.5 bottom-0.5 rounded-[1px] transition-all duration-500",
             favorsGood ? "bg-[var(--text-1)]" : "bg-[var(--text-2)]/50"
           )}
           style={{ left: `${left}%`, width: `${width}%` }}
@@ -94,9 +142,9 @@ function CredibleIntervalBar({
         />
       </div>
       <div className="flex justify-between font-mono-ui text-[10px] text-[var(--text-muted)]">
-        <span>{low}</span>
-        <span>0</span>
-        <span>{high}</span>
+        <span>{showNumbers ? low : "Worse"}</span>
+        <span>{showNumbers ? "0" : "No change"}</span>
+        <span>{showNumbers ? high : "Better"}</span>
       </div>
     </div>
   );
@@ -123,7 +171,12 @@ const SAMPLE_BIOMARKER_TEMPLATE = JSON.stringify(
 );
 
 export function BiologyModule({ initialData }: { initialData: BiologyInitialData }) {
-  const [tab, setTab] = useState<BiologyTab>("ledger");
+  const [tab, setTab] = useState<PlaybookTab>("ledger");
+  const [showTechDetails, setShowTechDetails] = useState(false);
+  const [showNoteControls, setShowNoteControls] = useState(false);
+  const [showStarterLibrary, setShowStarterLibrary] = useState(
+    initialData.trials.filter((t) => t.status === "active").length === 0
+  );
   const [trials, setTrials] = useState<NOf1TrialWithStats[]>(initialData.trials);
   const [biomarkers, setBiomarkers] = useState<BiomarkerRecord[]>(initialData.biomarkers);
   const [tokens, setTokens] = useState<McpTokenPublic[]>(initialData.tokens);
@@ -131,7 +184,6 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
-  // Proposal state (Sarvam 105B)
   const [proposal, setProposal] = useState<{
     protocol_key: string;
     title: string;
@@ -151,11 +203,9 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
     aiGenerated?: boolean;
   } | null>(null);
 
-  // Trial check-in state
   const [checkinDate, setCheckinDate] = useState(initialData.todayKey);
   const [selectedConfounders, setSelectedConfounders] = useState<string[]>([]);
 
-  // Vault import state
   const [importSource, setImportSource] = useState<
     | "apple_health"
     | "garmin"
@@ -169,7 +219,6 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
   const [importContent, setImportContent] = useState(SAMPLE_CSV_TEMPLATE);
   const [lastImportResult, setLastImportResult] = useState<VaultImportResult | null>(null);
 
-  // Manual biomarker form
   const [bmName, setBmName] = useState("");
   const [bmValue, setBmValue] = useState("");
   const [bmUnit, setBmUnit] = useState("mg/dL");
@@ -177,21 +226,37 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
   const [bmHigh, setBmHigh] = useState("");
   const [bmDate, setBmDate] = useState(initialData.todayKey);
 
-  // MCP token & live inspector state
-  const [tokenLabel, setTokenLabel] = useState("Claude Desktop (Read-Only)");
+  const [tokenLabel, setTokenLabel] = useState("My AI Assistant (Read-Only)");
   const [allowJournal, setAllowJournal] = useState(false);
   const [allowBodyMetrics, setAllowBodyMetrics] = useState(false);
   const [newlyCreatedToken, setNewlyCreatedToken] = useState<string | null>(null);
   const [inspectTool, setInspectTool] = useState<
     "get_verified_biology_ledger" | "get_active_trials" | "get_vault_summary" | "get_clinical_brief"
-  >("get_verified_biology_ledger");
+  >("get_clinical_brief");
   const [inspectLang, setInspectLang] = useState("en-IN");
   const [inspectOutput, setInspectOutput] = useState<string | null>(null);
 
-  // Bulbul TTS playback
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
+
+  // Sliding pill tab indicator refs
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [pillStyle, setPillStyle] = useState<{ left: number; width: number }>({
+    left: 0,
+    width: 0,
+  });
+
+  useEffect(() => {
+    const updatePill = () => {
+      const el = tabRefs.current[tab];
+      if (!el) return;
+      setPillStyle({ left: el.offsetLeft, width: el.offsetWidth });
+    };
+    updatePill();
+    window.addEventListener("resize", updatePill);
+    return () => window.removeEventListener("resize", updatePill);
+  }, [tab]);
 
   const stopSpeech = () => {
     if (audioRef.current) {
@@ -221,7 +286,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
         body: JSON.stringify({ text: text.slice(0, 1400), languageCode: lang }),
       });
       if (!res.ok) {
-        setStatusMessage("Speech synthesis unavailable. Check SARVAM_API_KEY.");
+        setStatusMessage("Voice playback isn't available right now.");
         stopSpeech();
         return;
       }
@@ -310,13 +375,13 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        setStatusMessage(err.error || "Could not start trial.");
+        setStatusMessage(err.error || "Could not start this test.");
         return;
       }
       setProposal(null);
       await refreshAll();
       setTab("trials");
-      setStatusMessage(`Started N-of-1 trial: ${proto.title}`);
+      setStatusMessage(`Started 2-week body test: ${proto.title}`);
     } finally {
       setBusyKey(null);
     }
@@ -334,7 +399,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
         error?: string;
       };
       if (!res.ok || !data.proposal) {
-        setStatusMessage(data.error || "Could not generate trial proposal.");
+        setStatusMessage(data.error || "Could not suggest a test right now.");
         return;
       }
       setProposal({
@@ -362,11 +427,12 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
         }),
       });
       if (!res.ok) {
-        setStatusMessage("Failed to record check-in.");
+        setStatusMessage("Failed to save today's check-in.");
         return;
       }
+      playMicroChime("confirm");
       await refreshAll();
-      setStatusMessage(`Logged ${adhered ? "ON" : "OFF"} check-in for ${checkinDate}.`);
+      setStatusMessage(`Saved ${adhered ? "Did it" : "Skipped"} for ${checkinDate}.`);
     } finally {
       setBusyKey(null);
     }
@@ -382,12 +448,13 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
         body: JSON.stringify({ languageCode }),
       });
       if (!res.ok) {
-        setStatusMessage("Could not complete trial.");
+        setStatusMessage("Could not wrap up this test.");
         return;
       }
+      playMicroChime("confirm");
       await refreshAll();
       setTab("ledger");
-      setStatusMessage("Trial completed and written to your Verified Personal Biology Ledger.");
+      setStatusMessage("Done — saved to What Works for You.");
     } finally {
       setBusyKey(null);
     }
@@ -408,7 +475,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
         return;
       }
       await refreshAll();
-      setStatusMessage(`Translated verdict into ${getSarvamLanguage(languageCode).label}.`);
+      setStatusMessage(`Translated into ${getSarvamLanguage(languageCode).label}.`);
     } finally {
       setBusyKey(null);
     }
@@ -430,13 +497,13 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
       });
       const json = (await res.json()) as VaultImportResult & { error?: string };
       if (!res.ok) {
-        setStatusMessage(json.error || "Sample load failed.");
+        setStatusMessage(json.error || "Could not load sample data.");
         return;
       }
       setLastImportResult(json);
       await refreshAll();
       setStatusMessage(
-        "Loaded sample Open Vault (wearables, 6 lab biomarkers, 1 verified trial & 1 active trial)."
+        "Sample history loaded — 18 days of sleep & watch data, 6 lab results, 1 proven habit, and 1 active body test."
       );
     } finally {
       setBusyKey(null);
@@ -458,12 +525,12 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
       });
       const json = (await res.json()) as VaultImportResult & { error?: string };
       if (!res.ok) {
-        setStatusMessage(json.error || "Import failed. Check your CSV/JSON format.");
+        setStatusMessage(json.error || "Import failed. Double-check your pasted data.");
         return;
       }
       setLastImportResult(json);
       await refreshAll();
-      setStatusMessage("Imported records into your Open Health Vault.");
+      setStatusMessage("Added to your health memory.");
     } finally {
       setBusyKey(null);
     }
@@ -519,7 +586,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
       });
       const json = (await res.json()) as { rawToken?: string; error?: string };
       if (!res.ok || !json.rawToken) {
-        setStatusMessage(json.error || "Could not create MCP token.");
+        setStatusMessage(json.error || "Could not create sharing key.");
         return;
       }
       setNewlyCreatedToken(json.rawToken);
@@ -568,9 +635,12 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
     {
       mcpServers: {
         "grit-biology": {
-          url: typeof window !== "undefined" ? `${window.location.origin}/api/mcp` : "https://your-grit-app.vercel.app/api/mcp",
+          url:
+            typeof window !== "undefined"
+              ? `${window.location.origin}/api/mcp`
+              : "https://your-grit-app.vercel.app/api/mcp",
           headers: {
-            Authorization: `Bearer ${newlyCreatedToken ?? "grit_mcp_<your_token>"}`,
+            Authorization: `Bearer ${newlyCreatedToken ?? "grit_mcp_<your_key>"}`,
           },
         },
       },
@@ -580,17 +650,31 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
   );
 
   return (
-    <div className="space-y-6">
+    <div className="dashboard-route-enter space-y-6">
       <SectionHeading
-        title="Personal Biology OS"
-        subtitle="Open Health Vault → Deterministic Bayesian N-of-1 Trials → Verified Biology Ledger → Scoped Read-Only MCP"
+        title="Your Health Playbook"
+        subtitle="Remember everything in one place, run simple 2-week tests on your body, and share safely with your doctor or AI."
         action={
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowTechDetails((v) => !v)}
+              className={cn(
+                "h-8 px-2.5 inline-flex items-center gap-1.5 rounded-[4px] border font-mono-ui text-[10px] uppercase tracking-[0.06em] transition-colors cursor-pointer",
+                showTechDetails
+                  ? "bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]"
+                  : "border-[var(--border)] text-[var(--text-2)] hover:text-[var(--text-1)]"
+              )}
+              title="Toggle Bayesian math, credible intervals, and MCP developer details"
+            >
+              <Code2 className="w-3 h-3" />
+              {showTechDetails ? "Math & Dev: ON" : "Math & Dev"}
+            </button>
             <Select
               aria-label="Output language"
               value={languageCode}
               onChange={(e) => setLanguageCode(e.target.value)}
-              className="w-40 h-8 text-xs font-mono-ui"
+              className="w-36 h-8 text-xs font-mono-ui"
             >
               {SARVAM_LANGUAGES.map((lang) => (
                 <option key={lang.code} value={lang.code}>
@@ -605,62 +689,29 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
               disabled={busyKey === "sample-pack"}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              {busyKey === "sample-pack" ? "Loading…" : "Load Sample Vault"}
+              {busyKey === "sample-pack" ? "Loading…" : "Try Sample Data"}
             </Button>
           </div>
         }
       />
 
-      {/* Pipeline Status Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Surface className="p-3.5">
-          <div className="font-mono-ui text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-            01 · Open Vault
-          </div>
-          <div className="font-display text-2xl font-light text-[var(--text-1)] mt-1">
-            {biomarkers.length}
-          </div>
-          <div className="text-[11px] text-[var(--text-2)]">lab markers tracked</div>
-        </Surface>
-        <Surface className="p-3.5">
-          <div className="font-mono-ui text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-            02 · Active Trials
-          </div>
-          <div className="font-display text-2xl font-light text-[var(--text-1)] mt-1">
-            {activeTrials.length}
-          </div>
-          <div className="text-[11px] text-[var(--text-2)]">running Bayesian updates</div>
-        </Surface>
-        <Surface className="p-3.5">
-          <div className="font-mono-ui text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-            03 · Verified Ledger
-          </div>
-          <div className="font-display text-2xl font-light text-[var(--text-1)] mt-1">
-            {completedTrials.length}
-          </div>
-          <div className="text-[11px] text-[var(--text-2)]">completed N-of-1 verdicts</div>
-        </Surface>
-        <Surface className="p-3.5">
-          <div className="font-mono-ui text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-            04 · MCP Tokens
-          </div>
-          <div className="font-display text-2xl font-light text-[var(--text-1)] mt-1">
-            {tokens.filter((t) => !t.revoked_at).length}
-          </div>
-          <div className="text-[11px] text-[var(--text-2)]">
-            {initialData.sarvamConfigured ? "Sarvam 4-stack ready" : "Deterministic fallback"}
-          </div>
-        </Surface>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-[var(--border)] pb-3">
+      {/* Sliding Pill Tabs */}
+      <div className="relative flex flex-wrap gap-1.5 border-b border-[var(--border)] pb-3">
+        <div
+          aria-hidden="true"
+          className="hidden sm:block absolute top-0 h-9 rounded-[4px] bg-[var(--accent)] transition-all duration-300 ease-[cubic-bezier(0.2,0.85,0.2,1)] pointer-events-none"
+          style={{
+            transform: `translateX(${pillStyle.left}px)`,
+            width: pillStyle.width > 0 ? `${pillStyle.width}px` : undefined,
+            opacity: pillStyle.width > 0 ? 1 : 0,
+          }}
+        />
         {(
           [
-            { id: "ledger", label: "Verified Ledger", icon: CheckCircle2 },
-            { id: "trials", label: "N-of-1 Trials", icon: FlaskConical },
-            { id: "vault", label: "Open Vault & Labs", icon: Database },
-            { id: "mcp", label: "MCP Server", icon: KeyRound },
+            { id: "ledger", label: "What Works for You", icon: CheckCircle2 },
+            { id: "trials", label: "2-Week Body Tests", icon: FlaskConical },
+            { id: "vault", label: "Your Health Memory", icon: Database },
+            { id: "mcp", label: "Share Safely", icon: KeyRound },
           ] as const
         ).map((item) => {
           const Icon = item.icon;
@@ -668,12 +719,18 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
           return (
             <button
               key={item.id}
+              ref={(el) => {
+                tabRefs.current[item.id] = el;
+              }}
               type="button"
-              onClick={() => setTab(item.id)}
+              onClick={() => {
+                setTab(item.id);
+                playMicroChime("subtle");
+              }}
               className={cn(
-                "h-9 px-3.5 inline-flex items-center gap-2 rounded-[4px] border font-mono-ui text-xs transition-colors cursor-pointer",
+                "relative z-10 h-9 px-3.5 inline-flex items-center gap-2 rounded-[4px] border font-mono-ui text-xs transition-colors duration-200 cursor-pointer",
                 active
-                  ? "bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]"
+                  ? "text-[var(--accent-fg)] border-transparent bg-[var(--accent)] sm:bg-transparent"
                   : "bg-transparent text-[var(--text-2)] border-[var(--border)] hover:text-[var(--text-1)]"
               )}
             >
@@ -685,7 +742,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
       </div>
 
       {statusMessage ? (
-        <Surface elevated className="px-4 py-2.5 text-xs text-[var(--text-1)] flex items-center justify-between">
+        <Surface elevated className="dashboard-route-enter px-4 py-2.5 text-xs text-[var(--text-1)] flex items-center justify-between">
           <span>{statusMessage}</span>
           <button
             type="button"
@@ -697,20 +754,20 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
         </Surface>
       ) : null}
 
-      {/* TAB 1: VERIFIED PERSONAL BIOLOGY LEDGER */}
+      {/* TAB 1: WHAT WORKS FOR YOU */}
       {tab === "ledger" ? (
         <div className="space-y-4">
           {completedTrials.length === 0 ? (
             <EmptyState
-              title="No verified discoveries yet"
-              description="Complete an N-of-1 trial (or load the sample Open Vault) to build your evidence-backed Personal Biology Ledger."
+              title="No proven habits yet"
+              description="Try a simple 2-week body test — like cutting tea/coffee after 2 PM — or load sample data to see how your personal playbook works."
               action={
                 <div className="flex gap-2">
                   <Button variant="primary" size="sm" onClick={handleLoadSamplePack}>
-                    <Sparkles className="w-3.5 h-3.5" /> Load Sample Vault
+                    <Sparkles className="w-3.5 h-3.5" /> Try Sample Data
                   </Button>
                   <Button variant="secondary" size="sm" onClick={() => setTab("trials")}>
-                    Start a Trial
+                    Pick a 2-Week Test
                   </Button>
                 </div>
               }
@@ -724,7 +781,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                 const speakKeyEn = `ledger-en-${trial.id}`;
                 const speakKeyNative = `ledger-nat-${trial.id}`;
                 return (
-                  <Surface key={trial.id} className="p-5 space-y-4">
+                  <Surface key={trial.id} className="dashboard-card-enter p-5 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -737,7 +794,9 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                                 "bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]"
                             )}
                           >
-                            {formatVerdictLabel(p.verdict)}
+                            {showTechDetails
+                              ? formatVerdictLabel(p.verdict)
+                              : humanVerdictLabel(p.verdict)}
                           </Badge>
                           {trial.is_demo ? <Badge>Sample</Badge> : null}
                         </div>
@@ -749,41 +808,48 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                           {p.posteriorMean} {trial.outcome_unit}
                         </div>
                         <div className="font-mono-ui text-[10px] text-[var(--text-muted)]">
-                          P(helps) {pct}% · n = {p.totalPairedSamples}
+                          {showTechDetails
+                            ? `P(helps) ${pct}% · n=${p.totalPairedSamples}`
+                            : `${pct}% sure it helps · ${p.totalPairedSamples} days`}
                         </div>
                       </div>
                     </div>
 
-                    <div className="grid sm:grid-cols-2 gap-4 items-center">
+                    <div className={cn("grid gap-4 items-center", showTechDetails ? "sm:grid-cols-2" : "sm:grid-cols-1")}>
                       <div>
                         <div className="font-mono-ui text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)] mb-1.5">
-                          90% Bayesian Credible Interval ({p.comparisonMode.replace(/_/g, " ")})
+                          {showTechDetails
+                            ? `90% Bayesian Credible Interval (${p.comparisonMode.replace(/_/g, " ")})`
+                            : "How strong the difference looked on your body"}
                         </div>
                         <CredibleIntervalBar
                           low={p.credibleInterval90[0]}
                           high={p.credibleInterval90[1]}
                           mean={p.posteriorMean}
                           higherIsBetter={trial.higher_is_better}
+                          showNumbers={showTechDetails}
                         />
                       </div>
-                      <div className="grid grid-cols-3 gap-2 font-mono-ui text-[11px]">
-                        <div className="border border-[var(--border)] rounded-[4px] p-2">
-                          <div className="text-[10px] text-[var(--text-muted)]">PRIOR</div>
-                          <div>
-                            {p.priorMean} ± {p.priorSd}
+                      {showTechDetails ? (
+                        <div className="grid grid-cols-3 gap-2 font-mono-ui text-[11px]">
+                          <div className="border border-[var(--border)] rounded-[4px] p-2">
+                            <div className="text-[10px] text-[var(--text-muted)]">PRIOR</div>
+                            <div>
+                              {p.priorMean} ± {p.priorSd}
+                            </div>
+                          </div>
+                          <div className="border border-[var(--border)] rounded-[4px] p-2">
+                            <div className="text-[10px] text-[var(--text-muted)]">ON / OFF</div>
+                            <div>
+                              {p.onSamples} / {p.offSamples}
+                            </div>
+                          </div>
+                          <div className="border border-[var(--border)] rounded-[4px] p-2">
+                            <div className="text-[10px] text-[var(--text-muted)]">LAG</div>
+                            <div>+{trial.lag_days}d</div>
                           </div>
                         </div>
-                        <div className="border border-[var(--border)] rounded-[4px] p-2">
-                          <div className="text-[10px] text-[var(--text-muted)]">ON / OFF</div>
-                          <div>
-                            {p.onSamples} / {p.offSamples}
-                          </div>
-                        </div>
-                        <div className="border border-[var(--border)] rounded-[4px] p-2">
-                          <div className="text-[10px] text-[var(--text-muted)]">LAG</div>
-                          <div>+{trial.lag_days}d</div>
-                        </div>
-                      </div>
+                      ) : null}
                     </div>
 
                     <div className="space-y-2 border-t border-[var(--border)] pt-3">
@@ -874,16 +940,18 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
         </div>
       ) : null}
 
-      {/* TAB 2: N-OF-1 CAUSAL TRIAL ENGINE */}
+      {/* TAB 2: 2-WEEK BODY TESTS */}
       {tab === "trials" ? (
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="font-display text-lg font-light text-[var(--text-1)]">
-                Active N-of-1 Trials
+                Your Active Tests
               </h3>
               <p className="text-xs text-[var(--text-2)]">
-                Log daily ON/OFF adherence with confounder tags. Posteriors update deterministically in TypeScript.
+                {showTechDetails
+                  ? "Daily ON/OFF adherence updates a conjugate Normal-Normal Bayesian posterior deterministically in TypeScript."
+                  : "Pick one small habit change. Tap 'Did it' or 'Skipped' each day — we filter out rough days and tell you honestly if it worked."}
               </p>
             </div>
             <Button
@@ -893,75 +961,85 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
               disabled={busyKey === "propose"}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              {busyKey === "propose" ? "Thinking…" : "Propose Next Trial (Sarvam 105B)"}
+              {busyKey === "propose" ? "Thinking…" : "Suggest Next Test"}
             </Button>
           </div>
 
           {proposal ? (
-            <Surface elevated className="p-4 space-y-3 border-[var(--border-strong)]">
+            <Surface elevated className="dashboard-route-enter p-4 space-y-3 border-[var(--border-strong)]">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2">
-                    <Badge>{proposal.aiGenerated ? `Proposed by ${proposal.modelUsed}` : "Suggested Protocol"}</Badge>
-                  </div>
-                  <h4 className="font-display text-lg font-light text-[var(--text-1)] mt-1">
+                  <Badge>
+                    {showTechDetails && proposal.aiGenerated
+                      ? `Proposed by ${proposal.modelUsed}`
+                      : "Recommended for you"}
+                  </Badge>
+                  <h4 className="font-display text-lg font-light text-[var(--text-1)] mt-1.5">
                     {proposal.title}
                   </h4>
                   <p className="text-xs text-[var(--text-2)] mt-1">{proposal.rationale}</p>
                 </div>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => startProtocolTrial(proposal)}
-                >
-                  <Play className="w-3.5 h-3.5" /> Start Trial
+                <Button size="sm" variant="primary" onClick={() => startProtocolTrial(proposal)}>
+                  <Play className="w-3.5 h-3.5" /> Start
                 </Button>
               </div>
             </Surface>
           ) : null}
 
-          {/* Check-in Controls */}
           {activeTrials.length > 0 ? (
-            <Surface className="p-4 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-                <div className="w-44">
-                  <FieldLabel htmlFor="checkin-date">Check-in Date</FieldLabel>
-                  <Input
-                    id="checkin-date"
-                    type="date"
-                    value={checkinDate}
-                    onChange={(e) => setCheckinDate(e.target.value)}
-                  />
-                </div>
-                <div className="flex-1">
-                  <FieldLabel>Confounder Tags (optional)</FieldLabel>
-                  <div className="flex flex-wrap gap-1.5">
-                    {COMMON_CONFOUNDER_TAGS.map((tag) => {
-                      const on = selectedConfounders.includes(tag);
-                      return (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() =>
-                            setSelectedConfounders((prev) =>
-                              on ? prev.filter((t) => t !== tag) : [...prev, tag]
-                            )
-                          }
-                          className={cn(
-                            "px-2 py-1 rounded-[3px] border font-mono-ui text-[10px] cursor-pointer",
-                            on
-                              ? "bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]"
-                              : "border-[var(--border)] text-[var(--text-2)] hover:text-[var(--text-1)]"
-                          )}
-                        >
-                          {tag.replace(/_/g, " ")}
-                        </button>
-                      );
-                    })}
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setShowNoteControls((v) => !v)}
+                className="font-mono-ui text-[11px] text-[var(--text-muted)] hover:text-[var(--text-1)] transition-colors cursor-pointer"
+              >
+                {showNoteControls
+                  ? "− hide day & note"
+                  : `+ add note${selectedConfounders.length > 0 ? ` (${selectedConfounders.length})` : ""}`}
+              </button>
+              {showNoteControls ? (
+                <Surface className="dashboard-route-enter p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                    <div className="w-44">
+                      <FieldLabel htmlFor="checkin-date">Day</FieldLabel>
+                      <Input
+                        id="checkin-date"
+                        type="date"
+                        value={checkinDate}
+                        onChange={(e) => setCheckinDate(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <FieldLabel>Anything unusual today? (optional)</FieldLabel>
+                      <div className="flex flex-wrap gap-1.5">
+                        {COMMON_CONFOUNDER_TAGS.map((tag) => {
+                          const on = selectedConfounders.includes(tag);
+                          return (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() =>
+                                setSelectedConfounders((prev) =>
+                                  on ? prev.filter((t) => t !== tag) : [...prev, tag]
+                                )
+                              }
+                              className={cn(
+                                "px-2 py-1 rounded-[3px] border font-mono-ui text-[10px] cursor-pointer transition-colors",
+                                on
+                                  ? "bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]"
+                                  : "border-[var(--border)] text-[var(--text-2)] hover:text-[var(--text-1)]"
+                              )}
+                            >
+                              {showTechDetails ? tag.replace(/_/g, " ") : humanConfounderLabel(tag)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-            </Surface>
+                </Surface>
+              ) : null}
+            </div>
           ) : null}
 
           <div className="grid gap-4">
@@ -969,21 +1047,63 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
               const p = trial.posterior;
               const pct = Math.round(p.probabilityHelps * 100);
               return (
-                <Surface key={trial.id} className="p-5 space-y-4">
+                <Surface key={trial.id} className="dashboard-card-enter p-5 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h4 className="font-display text-xl font-light text-[var(--text-1)]">
                           {trial.title}
                         </h4>
-                        <Badge>{formatVerdictLabel(p.verdict)}</Badge>
+                        <Badge>
+                          {showTechDetails
+                            ? formatVerdictLabel(p.verdict)
+                            : humanVerdictLabel(p.verdict)}
+                        </Badge>
                       </div>
                       <p className="text-xs text-[var(--text-2)] mt-1">
-                        {trial.intervention_label} → {trial.outcome_metric.replace(/_/g, " ")} (lag +{trial.lag_days}d)
+                        {trial.intervention_label} → watching your {humanMetricLabel(trial.outcome_metric)}
                       </p>
                     </div>
                     <div className="font-mono-ui text-xs text-[var(--text-2)]">
-                      {p.onSamples} ON · {p.offSamples} OFF · P(helps) {pct}%
+                      {showTechDetails
+                        ? `${p.onSamples} ON · ${p.offSamples} OFF · P(helps) ${pct}%`
+                        : `${trial.checkins.length} of ${trial.target_days} days logged`}
+                    </div>
+                  </div>
+
+                  {/* Morphing 14-Day Tactile Dot Matrix */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between font-mono-ui text-[10px] text-[var(--text-muted)]">
+                      <span>{trial.target_days}-day check-in rhythm</span>
+                      <span>solid = did it · hollow = skipped</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Array.from({ length: Math.min(21, trial.target_days) }).map((_, dayIdx) => {
+                        const dateKey = addDaysToDateKey(trial.start_date, dayIdx);
+                        const checkin = trial.checkins.find((c) => c.checkin_date === dateKey);
+                        const hasConfounder = (checkin?.confounders?.length ?? 0) > 0;
+                        return (
+                          <span
+                            key={dateKey}
+                            title={
+                              checkin
+                                ? `${dateKey}: ${checkin.adhered ? "Did it" : "Skipped"}${hasConfounder ? ` (${checkin.confounders.join(", ")})` : ""}`
+                                : `${dateKey}: not logged yet`
+                            }
+                            className={cn(
+                              "h-4 w-4 rounded-full border transition-all duration-300 flex items-center justify-center text-[8px] font-mono-ui",
+                              checkin
+                                ? checkin.adhered
+                                  ? "dot-snap-in bg-[var(--text-1)] border-[var(--text-1)] text-[var(--bg)]"
+                                  : "dot-snap-in bg-transparent border-[var(--text-1)] text-[var(--text-1)]"
+                                : "border-[var(--border)] bg-transparent text-transparent",
+                              hasConfounder && "ring-2 ring-[var(--border-strong)] ring-offset-1 ring-offset-[var(--surface-1)]"
+                            )}
+                          >
+                            {checkin && !checkin.adhered ? "–" : ""}
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -992,6 +1112,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                     high={p.credibleInterval90[1]}
                     mean={p.posteriorMean}
                     higherIsBetter={trial.higher_is_better}
+                    showNumbers={showTechDetails}
                   />
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -1001,7 +1122,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                       onClick={() => logTrialCheckin(trial.id, true)}
                       disabled={busyKey === `checkin-${trial.id}`}
                     >
-                      Log ON ({checkinDate})
+                      Did it ({checkinDate})
                     </Button>
                     <Button
                       size="sm"
@@ -1009,7 +1130,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                       onClick={() => logTrialCheckin(trial.id, false)}
                       disabled={busyKey === `checkin-${trial.id}`}
                     >
-                      Log OFF ({checkinDate})
+                      Skipped ({checkinDate})
                     </Button>
                     <Button
                       size="sm"
@@ -1019,7 +1140,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                       className="sm:ml-auto"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      {busyKey === `complete-${trial.id}` ? "Computing…" : "Complete & Verify"}
+                      {busyKey === `complete-${trial.id}` ? "Finishing…" : "See Final Result"}
                     </Button>
                   </div>
                 </Surface>
@@ -1028,59 +1149,71 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
           </div>
 
           <div className="space-y-3 pt-2">
-            <h3 className="font-display text-lg font-light text-[var(--text-1)]">
-              Curated Protocol Library (Bayesian Priors)
-            </h3>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {initialData.protocols.map((proto) => (
-                <Surface key={proto.key} className="p-4 flex flex-col justify-between gap-3">
-                  <div>
-                    <Badge>{proto.outcomeMetric.replace(/_/g, " ")}</Badge>
-                    <h4 className="font-display text-lg font-light text-[var(--text-1)] mt-2">
-                      {proto.title}
-                    </h4>
-                    <p className="text-xs text-[var(--text-2)] mt-1">{proto.evidenceNote}</p>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => startProtocolTrial(proto)}
-                    disabled={busyKey === `start-${proto.key}`}
+            <button
+              type="button"
+              onClick={() => setShowStarterLibrary((v) => !v)}
+              className="font-mono-ui text-xs text-[var(--text-2)] hover:text-[var(--text-1)] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Plus className={cn("w-3.5 h-3.5 transition-transform", showStarterLibrary && "rotate-45")} />
+              {showStarterLibrary ? "Hide test library" : "Start new test"}
+            </button>
+            {showStarterLibrary ? (
+              <div className="dashboard-route-enter grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {initialData.protocols.map((proto) => (
+                  <Surface
+                    key={proto.key}
+                    className="dashboard-card-enter p-4 flex flex-col justify-between gap-3"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Start 14-Day Trial
-                  </Button>
-                </Surface>
-              ))}
-            </div>
+                    <div>
+                      <Badge>{humanMetricLabel(proto.outcomeMetric)}</Badge>
+                      <h4 className="font-display text-lg font-light text-[var(--text-1)] mt-2">
+                        {proto.title}
+                      </h4>
+                      <p className="text-xs text-[var(--text-2)] mt-1">
+                        {showTechDetails ? proto.evidenceNote : proto.hypothesis}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => startProtocolTrial(proto)}
+                      disabled={busyKey === `start-${proto.key}`}
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Try for 2 Weeks
+                    </Button>
+                  </Surface>
+                ))}
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}
 
-      {/* TAB 3: OPEN HEALTH VAULT & LAB BIOMARKERS */}
+      {/* TAB 3: YOUR HEALTH MEMORY */}
       {tab === "vault" ? (
         <div className="space-y-6">
           <Surface className="p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="font-display text-lg font-light text-[var(--text-1)]">
-                  Hardware-Agnostic Importer
+                  Bring History from Any Watch or Lab
                 </h3>
                 <p className="text-xs text-[var(--text-2)]">
-                  Bring sleep, HRV, RHR, steps, or lab biomarkers from Apple Health, Garmin, Oura, WHOOP, Health Connect, or Open JSON.
+                  Switch watches anytime without starting over. Bring sleep, heart rate, steps, or blood tests from Apple Health, Garmin, Oura, WHOOP, or Health Connect.
                 </p>
               </div>
               <a
                 href="/api/settings/export"
-                download="grit-open-vault.json"
-                className="inline-flex items-center gap-2 h-8 px-3 rounded-[4px] border border-[var(--border)] font-mono-ui text-xs text-[var(--text-1)] hover:border-[var(--border-strong)]"
+                download="grit-health-memory.json"
+                className="inline-flex items-center gap-2 h-8 px-3 rounded-[4px] border border-[var(--border)] font-mono-ui text-xs text-[var(--text-1)] hover:border-[var(--border-strong)] shrink-0"
               >
-                <Download className="w-3.5 h-3.5" /> Export Vault JSON
+                <Download className="w-3.5 h-3.5" /> Download My Copy
               </a>
             </div>
 
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
-                <FieldLabel htmlFor="import-source">Source</FieldLabel>
+                <FieldLabel htmlFor="import-source">Where is it from?</FieldLabel>
                 <Select
                   id="import-source"
                   value={importSource}
@@ -1099,26 +1232,26 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                   <option value="garmin">Garmin</option>
                   <option value="oura">Oura</option>
                   <option value="whoop">WHOOP</option>
-                  <option value="health_connect">Health Connect</option>
-                  <option value="grit_open_json">GRIT Open JSON Bundle</option>
-                  <option value="lab_biomarkers">Lab Biomarkers</option>
+                  <option value="health_connect">Health Connect (Android)</option>
+                  <option value="grit_open_json">GRIT Backup File</option>
+                  <option value="lab_biomarkers">Blood Test / Lab Results</option>
                 </Select>
               </div>
               <div>
-                <FieldLabel htmlFor="import-format">Format</FieldLabel>
+                <FieldLabel htmlFor="import-format">File Type</FieldLabel>
                 <Select
                   id="import-format"
                   value={importFormat}
                   onChange={(e) => setImportFormat(e.target.value as "csv" | "json")}
                 >
-                  <option value="csv">CSV</option>
-                  <option value="json">JSON</option>
+                  <option value="csv">Spreadsheet (CSV)</option>
+                  <option value="json">Structured Data (JSON)</option>
                 </Select>
               </div>
             </div>
 
             <div>
-              <FieldLabel htmlFor="import-payload">Paste CSV / JSON Rows</FieldLabel>
+              <FieldLabel htmlFor="import-payload">Paste your data</FieldLabel>
               <Textarea
                 id="import-payload"
                 rows={5}
@@ -1136,7 +1269,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                 disabled={busyKey === "import"}
               >
                 <Upload className="w-3.5 h-3.5" />
-                {busyKey === "import" ? "Importing…" : "Import into Vault"}
+                {busyKey === "import" ? "Saving…" : "Save to Health Memory"}
               </Button>
               <Button
                 variant="secondary"
@@ -1144,36 +1277,38 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                 onClick={handleLoadSamplePack}
                 disabled={busyKey === "sample-pack"}
               >
-                <Sparkles className="w-3.5 h-3.5" /> Load 1-Click Sample Pack
+                <Sparkles className="w-3.5 h-3.5" /> Try Sample Data
               </Button>
               {lastImportResult ? (
                 <span className="font-mono-ui text-[11px] text-[var(--text-2)]">
-                  Imported: {lastImportResult.sleepImported} sleep ·{" "}
-                  {lastImportResult.activitiesImported} activity ·{" "}
-                  {lastImportResult.bodyMetricsImported} biometrics ·{" "}
+                  Saved: {lastImportResult.sleepImported} nights ·{" "}
+                  {lastImportResult.activitiesImported} workouts ·{" "}
+                  {lastImportResult.bodyMetricsImported} vitals ·{" "}
                   {lastImportResult.biomarkersImported} labs
                 </span>
               ) : null}
             </div>
           </Surface>
 
-          {/* Lab Biomarkers */}
           <Surface className="p-5 space-y-4">
             <h3 className="font-display text-lg font-light text-[var(--text-1)]">
-              Lab Biomarkers
+              Saved Lab Results
             </h3>
-            <form onSubmit={handleAddBiomarker} className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
+            <form
+              onSubmit={handleAddBiomarker}
+              className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end"
+            >
               <div className="col-span-2 sm:col-span-2">
-                <FieldLabel htmlFor="bm-name">Marker</FieldLabel>
+                <FieldLabel htmlFor="bm-name">Test Name</FieldLabel>
                 <Input
                   id="bm-name"
-                  placeholder="e.g. HbA1c, ApoB, Vitamin D"
+                  placeholder="e.g. Vitamin D, HbA1c"
                   value={bmName}
                   onChange={(e) => setBmName(e.target.value)}
                 />
               </div>
               <div>
-                <FieldLabel htmlFor="bm-val">Value</FieldLabel>
+                <FieldLabel htmlFor="bm-val">Result</FieldLabel>
                 <Input
                   id="bm-val"
                   type="number"
@@ -1196,10 +1331,10 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                 />
               </div>
               <Button type="submit" variant="secondary" size="md" disabled={busyKey === "add-bm"}>
-                <Plus className="w-3.5 h-3.5" /> Add
+                <Plus className="w-3.5 h-3.5" /> Save
               </Button>
-              <div className="col-span-1 sm:col-span-1">
-                <FieldLabel htmlFor="bm-low">Ref Low</FieldLabel>
+              <div>
+                <FieldLabel htmlFor="bm-low">Low end</FieldLabel>
                 <Input
                   id="bm-low"
                   type="number"
@@ -1208,8 +1343,8 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                   onChange={(e) => setBmLow(e.target.value)}
                 />
               </div>
-              <div className="col-span-1 sm:col-span-1">
-                <FieldLabel htmlFor="bm-high">Ref High</FieldLabel>
+              <div>
+                <FieldLabel htmlFor="bm-high">High end</FieldLabel>
                 <Input
                   id="bm-high"
                   type="number"
@@ -1221,16 +1356,16 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
             </form>
 
             {biomarkers.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)]">No lab biomarkers logged yet.</p>
+              <p className="text-xs text-[var(--text-muted)]">No lab results saved yet.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-[var(--border)] font-mono-ui text-[10px] uppercase text-[var(--text-muted)] text-left">
-                      <th className="py-2 pr-3">Marker</th>
-                      <th className="py-2 pr-3">Value</th>
-                      <th className="py-2 pr-3">Ref Range</th>
-                      <th className="py-2 pr-3">Flag</th>
+                      <th className="py-2 pr-3">Test</th>
+                      <th className="py-2 pr-3">Result</th>
+                      <th className="py-2 pr-3">Typical Range</th>
+                      <th className="py-2 pr-3">Status</th>
                       <th className="py-2 pr-3">Date</th>
                     </tr>
                   </thead>
@@ -1251,7 +1386,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                                 "border-[var(--border-strong)] text-[var(--text-1)]"
                             )}
                           >
-                            {b.flag ?? "unflagged"}
+                            {b.flag ?? "saved"}
                           </Badge>
                         </td>
                         <td className="py-2 pr-3 font-mono-ui text-[var(--text-muted)]">
@@ -1267,7 +1402,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
         </div>
       ) : null}
 
-      {/* TAB 4: READ-ONLY SCOPED MCP SERVER */}
+      {/* TAB 4: SHARE SAFELY (MCP underneath) */}
       {tab === "mcp" ? (
         <div className="space-y-6">
           <Surface className="p-5 space-y-4">
@@ -1275,27 +1410,34 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
               <ShieldCheck className="w-5 h-5 text-[var(--text-1)] shrink-0 mt-0.5" />
               <div>
                 <h3 className="font-display text-lg font-light text-[var(--text-1)]">
-                  Read-Only Scoped MCP Server
+                  Share With Your Doctor or AI — Safely
                 </h3>
                 <p className="text-xs text-[var(--text-2)] mt-0.5">
-                  Connect Claude, ChatGPT, Gemini, a coach, or a physician to your verified biology via{" "}
-                  <code className="font-mono-ui text-[11px] text-[var(--text-1)]">/api/mcp</code>. Tokens are SHA-256 hashed, strictly read-only, and exclude journals/body metrics unless opted in.
+                  Create a view-only key so a doctor, coach, or AI assistant can read only the summary you approve. Your private journal stays locked unless you turn it on.
                 </p>
               </div>
             </div>
 
-            <form onSubmit={handleCreateToken} className="space-y-3 border-t border-[var(--border)] pt-4">
+            <form
+              onSubmit={handleCreateToken}
+              className="space-y-3 border-t border-[var(--border)] pt-4"
+            >
               <div className="grid sm:grid-cols-3 gap-3 items-end">
                 <div className="sm:col-span-2">
-                  <FieldLabel htmlFor="mcp-label">Token Label</FieldLabel>
+                  <FieldLabel htmlFor="mcp-label">Who is this for?</FieldLabel>
                   <Input
                     id="mcp-label"
                     value={tokenLabel}
                     onChange={(e) => setTokenLabel(e.target.value)}
                   />
                 </div>
-                <Button type="submit" variant="primary" size="md" disabled={busyKey === "create-token"}>
-                  <KeyRound className="w-3.5 h-3.5" /> Create Token
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="md"
+                  disabled={busyKey === "create-token"}
+                >
+                  <KeyRound className="w-3.5 h-3.5" /> Create View-Only Key
                 </Button>
               </div>
               <div className="flex flex-wrap gap-4 text-xs text-[var(--text-2)]">
@@ -1305,7 +1447,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                     checked={allowJournal}
                     onChange={(e) => setAllowJournal(e.target.checked)}
                   />
-                  Allow private journal count (default OFF)
+                  Include private journal count (locked by default)
                 </label>
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
@@ -1313,7 +1455,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                     checked={allowBodyMetrics}
                     onChange={(e) => setAllowBodyMetrics(e.target.checked)}
                   />
-                  Allow body metrics (default OFF)
+                  Include weight &amp; body vitals (locked by default)
                 </label>
               </div>
             </form>
@@ -1321,7 +1463,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
             {newlyCreatedToken ? (
               <Surface elevated className="p-3 space-y-2 border-[var(--border-strong)]">
                 <div className="font-mono-ui text-[10px] uppercase text-[var(--text-muted)]">
-                  Copy token now (shown once)
+                  Copy this private key now — we only show it once
                 </div>
                 <div className="flex items-center gap-2">
                   <code className="font-mono-ui text-xs text-[var(--text-1)] break-all flex-1">
@@ -1347,15 +1489,17 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                   >
                     <div>
                       <span className="font-medium text-[var(--text-1)]">{tok.label}</span>
-                      <span className="font-mono-ui text-[11px] text-[var(--text-muted)] ml-2">
-                        {tok.token_prefix}
-                      </span>
+                      {showTechDetails ? (
+                        <span className="font-mono-ui text-[11px] text-[var(--text-muted)] ml-2">
+                          {tok.token_prefix}
+                        </span>
+                      ) : null}
                     </div>
                     <div className="flex items-center gap-2">
-                      <Badge>{tok.revoked_at ? "Revoked" : "Read-Only"}</Badge>
+                      <Badge>{tok.revoked_at ? "Turned off" : "View only"}</Badge>
                       {!tok.revoked_at ? (
                         <Button size="sm" variant="ghost" onClick={() => handleRevokeToken(tok.id)}>
-                          Revoke
+                          Turn off
                         </Button>
                       ) : null}
                     </div>
@@ -1364,51 +1508,61 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
               </div>
             ) : null}
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="font-mono-ui text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                  MCP Client Configuration
-                </span>
-                <button
-                  type="button"
-                  onClick={() => navigator.clipboard.writeText(mcpSnippet)}
-                  className="font-mono-ui text-[10px] text-[var(--text-2)] hover:text-[var(--text-1)] cursor-pointer"
-                >
-                  Copy JSON
-                </button>
+            {showTechDetails ? (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="font-mono-ui text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                    MCP Client Config (/api/mcp · JSON-RPC 2.0)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard.writeText(mcpSnippet)}
+                    className="font-mono-ui text-[10px] text-[var(--text-2)] hover:text-[var(--text-1)] cursor-pointer"
+                  >
+                    Copy JSON
+                  </button>
+                </div>
+                <pre className="p-3 bg-[var(--bg)] border border-[var(--border)] rounded-[4px] font-mono-ui text-[11px] text-[var(--text-2)] overflow-x-auto">
+                  {mcpSnippet}
+                </pre>
               </div>
-              <pre className="p-3 bg-[var(--bg)] border border-[var(--border)] rounded-[4px] font-mono-ui text-[11px] text-[var(--text-2)] overflow-x-auto">
-                {mcpSnippet}
-              </pre>
-            </div>
+            ) : null}
           </Surface>
 
-          {/* Live In-App MCP Inspector */}
+          {/* Live Preview */}
           <Surface className="p-5 space-y-4">
             <div>
               <h3 className="font-display text-lg font-light text-[var(--text-1)]">
-                Live MCP Tool Inspector
+                Preview What Gets Shared
               </h3>
               <p className="text-xs text-[var(--text-2)]">
-                Preview exactly what an external AI agent or doctor receives — compressed, verified, privacy-scoped, and optionally bilingual via Sarvam Translate.
+                See the exact summary a doctor or AI assistant receives — in English or your language.
               </p>
             </div>
             <div className="grid sm:grid-cols-3 gap-3 items-end">
               <div>
-                <FieldLabel htmlFor="inspect-tool">MCP Tool</FieldLabel>
+                <FieldLabel htmlFor="inspect-tool">Summary Type</FieldLabel>
                 <Select
                   id="inspect-tool"
                   value={inspectTool}
                   onChange={(e) => setInspectTool(e.target.value as typeof inspectTool)}
                 >
-                  <option value="get_verified_biology_ledger">get_verified_biology_ledger</option>
-                  <option value="get_active_trials">get_active_trials</option>
-                  <option value="get_vault_summary">get_vault_summary</option>
-                  <option value="get_clinical_brief">get_clinical_brief</option>
+                  <option value="get_clinical_brief">
+                    {showTechDetails ? "get_clinical_brief" : "Doctor visit summary"}
+                  </option>
+                  <option value="get_verified_biology_ledger">
+                    {showTechDetails ? "get_verified_biology_ledger" : "What works for me"}
+                  </option>
+                  <option value="get_active_trials">
+                    {showTechDetails ? "get_active_trials" : "Current 2-week tests"}
+                  </option>
+                  <option value="get_vault_summary">
+                    {showTechDetails ? "get_vault_summary" : "30-day health snapshot"}
+                  </option>
                 </Select>
               </div>
               <div>
-                <FieldLabel htmlFor="inspect-lang">Language (Sarvam Translate)</FieldLabel>
+                <FieldLabel htmlFor="inspect-lang">Language</FieldLabel>
                 <Select
                   id="inspect-lang"
                   value={inspectLang}
@@ -1428,7 +1582,7 @@ export function BiologyModule({ initialData }: { initialData: BiologyInitialData
                 disabled={busyKey === "inspect-mcp"}
               >
                 <Play className="w-3.5 h-3.5" />
-                {busyKey === "inspect-mcp" ? "Running…" : "Run Tool Call"}
+                {busyKey === "inspect-mcp" ? "Preparing…" : "Preview Summary"}
               </Button>
             </div>
 

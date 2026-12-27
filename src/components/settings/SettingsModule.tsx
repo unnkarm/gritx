@@ -15,7 +15,18 @@ import {
 } from "@/components/ui/primitives";
 import { useGrit } from "@/components/layout/GritContext";
 import { useTheme } from "@/components/layout/ThemeProvider";
-import type { DailyGoals, Profile, ThemeMode, UnitSystem, UserPreferences } from "@/types/grit";
+import { SARVAM_LANGUAGES } from "@/lib/ai/sarvam-languages";
+import type {
+  CoachingStyle,
+  DailyGoals,
+  PrimaryFocus,
+  Profile,
+  RegionalFormat,
+  ThemeMode,
+  UnitSystem,
+  UserPreferences,
+  WeekStart,
+} from "@/types/grit";
 
 const COMMON_TIMEZONES = [
   "UTC",
@@ -31,6 +42,17 @@ const COMMON_TIMEZONES = [
   "Asia/Singapore",
   "Asia/Tokyo",
   "Australia/Sydney",
+];
+
+const COMMON_REGIONAL_FORMATS = [
+  "en-US",
+  "en-GB",
+  "en-IN",
+  "de-DE",
+  "fr-FR",
+  "es-ES",
+  "ja-JP",
+  "ar-SA",
 ];
 
 export function SettingsModule({
@@ -61,6 +83,19 @@ export function SettingsModule({
   // Preferences
   const [unitSystem, setUnitSystem] = useState<UnitSystem>(initialPreferences.unit_system);
   const [timezone, setTimezone] = useState(initialPreferences.timezone);
+  const [regionalFormat, setRegionalFormat] = useState<RegionalFormat>(
+    initialPreferences.regional_format
+  );
+  const [weekStart, setWeekStart] = useState<WeekStart>(initialPreferences.week_start);
+  const [assistantLanguage, setAssistantLanguage] = useState(
+    initialPreferences.assistant_language
+  );
+  const [primaryFocus, setPrimaryFocus] = useState<PrimaryFocus>(
+    initialPreferences.primary_focus
+  );
+  const [coachingStyle, setCoachingStyle] = useState<CoachingStyle>(
+    initialPreferences.coaching_style
+  );
   const [themePref, setThemePref] = useState<ThemeMode>(initialPreferences.theme);
   const [aiEnabled, setAiEnabled] = useState(initialPreferences.ai_enabled);
   const [aiShareJournal, setAiShareJournal] = useState(initialPreferences.ai_share_journal);
@@ -123,6 +158,11 @@ export function SettingsModule({
           preferences: {
             unit_system: unitSystem,
             timezone,
+            regional_format: regionalFormat,
+            week_start: weekStart,
+            assistant_language: assistantLanguage,
+            primary_focus: primaryFocus,
+            coaching_style: coachingStyle,
             theme: themePref,
             ai_enabled: aiEnabled,
             ai_share_journal: aiShareJournal,
@@ -217,7 +257,7 @@ export function SettingsModule({
     <div className="space-y-8">
       <SectionHeading
         title="Settings"
-        subtitle="Personal profile, units, timezone, configurable daily targets, Gemini AI privacy controls, and data ownership."
+        subtitle="Personal profile, regional display, agent preferences, daily goals, AI privacy controls, and data ownership."
       />
 
       {statusMsg ? (
@@ -265,7 +305,7 @@ export function SettingsModule({
           {/* Display, Units & Timezone */}
           <Surface className="p-5 space-y-4">
             <h3 className="font-display text-lg font-light border-b border-[var(--border)] pb-3">
-              Units, Timezone &amp; Appearance
+              Locale, Units &amp; Appearance
             </h3>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -277,6 +317,26 @@ export function SettingsModule({
                   <option value="metric">Metric (kg, km, ml)</option>
                   <option value="imperial">Imperial (lb, mi, fl oz)</option>
                 </Select>
+              </div>
+              <div>
+                <FieldLabel>Regional Format</FieldLabel>
+                <Input
+                  list="settings-regional-formats"
+                  value={regionalFormat}
+                  onChange={(e) => {
+                    const format = e.target.value;
+                    setRegionalFormat(format);
+                    setWeekStart(format === "en-US" ? "sunday" : "monday");
+                  }}
+                />
+                <datalist id="settings-regional-formats">
+                  {COMMON_REGIONAL_FORMATS.map((format) => (
+                    <option key={format} value={format} />
+                  ))}
+                </datalist>
+                <p className="mt-1 text-[10px] text-[var(--text-muted)]">
+                  BCP 47 locale tag controls dates and numbers, e.g. de-DE.
+                </p>
               </div>
               <div>
                 <FieldLabel>Theme</FieldLabel>
@@ -292,12 +352,24 @@ export function SettingsModule({
             </div>
             <div>
               <FieldLabel>Timezone</FieldLabel>
-              <Select value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+              <Input list="settings-timezones" value={timezone} onChange={(e) => setTimezone(e.target.value)} />
+              <datalist id="settings-timezones">
                 {COMMON_TIMEZONES.map((tz) => (
-                  <option key={tz} value={tz}>
-                    {tz}
-                  </option>
+                  <option key={tz} value={tz} />
                 ))}
+              </datalist>
+              <p className="mt-1 text-[10px] text-[var(--text-muted)]">
+                Use an IANA time zone, e.g. Europe/Paris.
+              </p>
+            </div>
+            <div>
+              <FieldLabel>Week Starts On</FieldLabel>
+              <Select
+                value={weekStart}
+                onChange={(e) => setWeekStart(e.target.value as WeekStart)}
+              >
+                <option value="monday">Monday</option>
+                <option value="sunday">Sunday</option>
               </Select>
             </div>
             <div className="grid grid-cols-2 gap-3 pt-1">
@@ -318,8 +390,63 @@ export function SettingsModule({
                 />
               </div>
             </div>
+            <p className="text-xs text-[var(--text-muted)]">
+              Reminder preferences are saved, but GRIT does not send notifications yet.
+            </p>
           </Surface>
         </div>
+
+        <Surface className="p-5 space-y-4">
+          <div className="border-b border-[var(--border)] pb-3">
+            <h3 className="font-display text-lg font-light">GRIT Agent Preferences</h3>
+            <p className="text-xs text-[var(--text-2)]">
+              These choices guide GRIT&apos;s voice and insight replies. Your tracking data remains the source of truth.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <FieldLabel>Current Focus</FieldLabel>
+              <Select
+                value={primaryFocus}
+                onChange={(e) => setPrimaryFocus(e.target.value as PrimaryFocus)}
+              >
+                <option value="consistency">Build consistency</option>
+                <option value="sleep">Sleep &amp; recovery</option>
+                <option value="nutrition">Nutrition &amp; hydration</option>
+                <option value="movement">Movement</option>
+                <option value="mindfulness">Mood &amp; mindfulness</option>
+                <option value="habits">Daily habits</option>
+              </Select>
+            </div>
+            <div>
+              <FieldLabel>Coaching Style</FieldLabel>
+              <Select
+                value={coachingStyle}
+                onChange={(e) => setCoachingStyle(e.target.value as CoachingStyle)}
+              >
+                <option value="supportive">Supportive</option>
+                <option value="direct">Direct</option>
+                <option value="data_led">Data-led</option>
+              </Select>
+            </div>
+            <div>
+              <FieldLabel>Voice &amp; Insight Language</FieldLabel>
+              <Select
+                value={assistantLanguage}
+                onChange={(e) => setAssistantLanguage(e.target.value)}
+              >
+                {SARVAM_LANGUAGES.map((language) => (
+                  <option key={language.code} value={language.code}>
+                    {language.label} · {language.nativeLabel}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+          <p className="text-xs text-[var(--text-muted)]">
+            The app interface is currently available in English. Regional format controls date and number display.
+          </p>
+        </Surface>
 
         {/* Daily Goals */}
         <Surface className="p-5 space-y-4">
@@ -415,10 +542,10 @@ export function SettingsModule({
           </div>
         </Surface>
 
-        {/* Gemini AI & Privacy Controls */}
+        {/* AI & Privacy Controls */}
         <Surface className="p-5 space-y-4">
           <div className="border-b border-[var(--border)] pb-3">
-            <h3 className="font-display text-lg font-light">Gemini AI &amp; Privacy Controls</h3>
+            <h3 className="font-display text-lg font-light">AI &amp; Privacy Controls</h3>
             <p className="text-xs text-[var(--text-2)]">
               AI requests run exclusively on the backend and minimise shared context.
             </p>
@@ -430,7 +557,7 @@ export function SettingsModule({
                 checked={aiEnabled}
                 onChange={(e) => setAiEnabled(e.target.checked)}
               />
-              <span>Enable Gemini AI features (food photo estimation, natural language logging, GRIT Intelligence)</span>
+              <span>Enable GRIT AI features (food photo estimation, natural-language logging, voice and insights)</span>
             </label>
             <label className="flex items-center gap-3 cursor-pointer">
               <input

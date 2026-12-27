@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type } from "@google/genai";
+import { getSarvamLanguage } from "@/lib/ai/sarvam-languages";
 import type { WeeklyReportRecord, WeeklyReportSnapshot } from "@/types/grit";
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -364,9 +365,17 @@ Rules:
 
 export async function askGritIntelligenceWithGemini(
   question: string,
-  compactDataSummary: Record<string, unknown>
+  compactDataSummary: Record<string, unknown>,
+  languageCode = "en-IN",
+  coachingStyle = "supportive"
 ): Promise<{ answer: string; modelUsed: string }> {
   const { ai, model } = getClient();
+  const responseLanguage = getSarvamLanguage(languageCode).label;
+  const coachingStyles: Record<string, string> = {
+    supportive: "warm and encouraging, without pressure",
+    direct: "clear and concise, while remaining respectful",
+    data_led: "evidence-led, citing relevant logged data and uncertainty",
+  };
 
   const prompt = `User question: ${question}
 
@@ -375,6 +384,8 @@ ${JSON.stringify(compactDataSummary, null, 2)}
 
 Instructions:
 - Answer concisely and directly using ONLY the verified statistics above.
+- Answer in ${responseLanguage}.
+- Match the user's preferred coaching style: ${coachingStyles[coachingStyle] ?? coachingStyles.supportive}.
 - State exact sample sizes and date ranges where relevant.
 - If the summary shows null or 0 records for the requested topic, state clearly that no data has been logged for that period.
 - Never fabricate numbers, never diagnose medical or mental health conditions, and never state correlation as causation.`;

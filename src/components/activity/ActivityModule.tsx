@@ -19,6 +19,8 @@ import { MonochromeBarChart } from "@/components/charts/MonochromeCharts";
 import { useGrit } from "@/components/layout/GritContext";
 import {
   addDaysToDateKey,
+  formatLocalizedDate,
+  formatNumber,
   getDateKeyInTimezone,
   getTimeInTimezone,
   toDateTimeLocalValue,
@@ -216,7 +218,7 @@ export function ActivityModule({ initialRecords }: { initialRecords: ActivityRec
             Today&apos;s Steps
           </div>
           <div className="font-mono-ui text-2xl mt-2">
-            {todaySteps > 0 ? todaySteps.toLocaleString() : "—"}
+            {todaySteps > 0 ? formatNumber(todaySteps, preferences.regional_format) : "—"}
           </div>
         </Surface>
         <Surface className="p-4">
@@ -265,7 +267,11 @@ export function ActivityModule({ initialRecords }: { initialRecords: ActivityRec
       <Surface className="p-5 space-y-4">
         <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
           <h3 className="font-display text-lg font-light">Activity History</h3>
-          <span className="font-mono-ui text-xs text-[var(--text-muted)]">
+          <span
+            lang={preferences.regional_format}
+            dir="auto"
+            className="font-mono-ui text-xs text-[var(--text-muted)]"
+          >
             {records.length} sessions
           </span>
         </div>
@@ -290,7 +296,8 @@ export function ActivityModule({ initialRecords }: { initialRecords: ActivityRec
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono-ui text-xs text-[var(--text-muted)]">
-                      {rec.activity_date} · {getTimeInTimezone(rec.start_time, tz)}
+                      {formatLocalizedDate(rec.activity_date, tz, preferences.regional_format)} ·{" "}
+                      {getTimeInTimezone(rec.start_time, tz, preferences.regional_format)}
                     </span>
                     <span className="text-sm font-medium text-[var(--text-1)]">
                       {rec.title || rec.activity_type.replace("_", " ")}
@@ -303,7 +310,9 @@ export function ActivityModule({ initialRecords }: { initialRecords: ActivityRec
                     {rec.distance_km !== null
                       ? ` · ${formatDistance(rec.distance_km, unitSystem)}`
                       : ""}
-                    {rec.steps !== null ? ` · ${rec.steps.toLocaleString()} steps` : ""}
+                    {rec.steps !== null
+                      ? ` · ${formatNumber(rec.steps, preferences.regional_format)} steps`
+                      : ""}
                     {rec.calories_burned !== null ? ` · ${rec.calories_burned} kcal` : ""}
                   </div>
                   {rec.notes ? <p className="text-xs text-[var(--text-2)]">{rec.notes}</p> : null}

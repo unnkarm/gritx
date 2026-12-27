@@ -7,6 +7,7 @@ import {
   Activity,
   Brain,
   CheckSquare,
+  ChevronRight,
   FlaskConical,
   HeartPulse,
   LayoutDashboard,
@@ -26,9 +27,15 @@ import { useGrit } from "./GritContext";
 import { QuickAddModal } from "@/components/quick-add/QuickAddModal";
 import { GritLogoMark } from "@/components/ui/GritLogo";
 import { GritVoiceAgent } from "@/components/voice/GritVoiceAgent";
+import { PersonalizationSetup } from "./PersonalizationSetup";
 
-export const NAV_ITEMS = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
+export const PRIMARY_NAV = [
+  { href: "/", label: "Home", icon: LayoutDashboard },
+  { href: "/biology", label: "Playbook", icon: FlaskConical },
+  { href: "/settings", label: "Settings", icon: Settings },
+] as const;
+
+export const SECONDARY_NAV = [
   { href: "/sleep", label: "Sleep", icon: Moon },
   { href: "/nutrition", label: "Nutrition", icon: Utensils },
   { href: "/activity", label: "Activity", icon: Activity },
@@ -36,11 +43,11 @@ export const NAV_ITEMS = [
   { href: "/recovery", label: "Recovery", icon: HeartPulse },
   { href: "/habits", label: "Habits", icon: CheckSquare },
   { href: "/insights", label: "Insights", icon: Sparkles },
-  { href: "/biology", label: "Biology", icon: FlaskConical },
-  { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
-const MOBILE_PRIMARY = NAV_ITEMS.slice(0, 4);
+export const NAV_ITEMS = [...PRIMARY_NAV, ...SECONDARY_NAV] as const;
+
+const MOBILE_PRIMARY = PRIMARY_NAV;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -48,6 +55,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { resolvedTheme, setTheme } = useTheme();
   const { profile, preferences, setQuickAddOpen } = useGrit();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const onSecondaryRoute = SECONDARY_NAV.some((item) => pathname.startsWith(item.href));
+  const [logsExpanded, setLogsExpanded] = useState(onSecondaryRoute);
+
+  useEffect(() => {
+    if (onSecondaryRoute) setLogsExpanded(true);
+  }, [onSecondaryRoute]);
 
   useEffect(() => {
     if (preferences.theme === "dark" || preferences.theme === "light" || preferences.theme === "system") {
@@ -97,19 +110,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        <div className="px-4 py-3 border-b border-[var(--border)]">
-          <button
-            type="button"
-            onClick={() => setQuickAddOpen(true, "meal")}
-            className="w-full h-9 px-3 flex items-center justify-between rounded-[4px] bg-[var(--accent)] text-[var(--accent-fg)] font-mono-ui text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer"
-          >
-            <span>Quick Log</span>
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto" aria-label="Primary Navigation">
-          {NAV_ITEMS.map((item) => {
+        <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto" aria-label="Primary Navigation">
+          {PRIMARY_NAV.map((item) => {
             const Icon = item.icon;
             const active =
               item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
@@ -118,7 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-3 px-3 py-2 rounded-[4px] text-sm transition-colors border",
+                  "flex items-center gap-3 px-3 py-2.5 rounded-[4px] text-sm transition-colors border",
                   active
                     ? "bg-[var(--surface-2)] text-[var(--text-1)] border-[var(--border)] font-medium"
                     : "border-transparent text-[var(--text-2)] hover:text-[var(--text-1)] hover:bg-[var(--surface-2)]/60"
@@ -129,6 +131,46 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
+
+          {/* Quiet collapsible All logs drawer */}
+          <div className="pt-4 mt-4 border-t border-[var(--border)]/60">
+            <button
+              type="button"
+              onClick={() => setLogsExpanded((v) => !v)}
+              className="w-full flex items-center justify-between px-3 py-1.5 font-mono-ui text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] hover:text-[var(--text-1)] transition-colors cursor-pointer"
+            >
+              <span>All logs</span>
+              <ChevronRight
+                className={cn(
+                  "w-3 h-3 transition-transform duration-200",
+                  logsExpanded && "rotate-90"
+                )}
+              />
+            </button>
+            {logsExpanded ? (
+              <div className="mt-1 space-y-0.5 dashboard-route-enter">
+                {SECONDARY_NAV.map((item) => {
+                  const Icon = item.icon;
+                  const active = pathname.startsWith(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={cn(
+                        "flex items-center gap-3 px-3 py-1.5 rounded-[4px] text-xs transition-colors border",
+                        active
+                          ? "bg-[var(--surface-2)] text-[var(--text-1)] border-[var(--border)] font-medium"
+                          : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-1)] hover:bg-[var(--surface-2)]/50"
+                      )}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0 stroke-[1.6]" />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
         </nav>
 
         <div className="p-4 border-t border-[var(--border)] space-y-2">
@@ -232,12 +274,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <main className="flex-1 md:pl-60 pb-20 md:pb-12">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">{children}</div>
+        <div className="dashboard-route-enter max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">{children}</div>
       </main>
 
       {/* Mobile Bottom Nav */}
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-[var(--surface-1)] border-t border-[var(--border)] grid grid-cols-5"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-[var(--surface-1)] border-t border-[var(--border)] grid grid-cols-4"
         aria-label="Mobile Navigation"
       >
         {MOBILE_PRIMARY.map((item) => {
@@ -263,12 +305,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-mono-ui text-[var(--text-muted)]"
         >
           <Menu className="w-4 h-4 stroke-[1.75]" />
-          <span>More</span>
+          <span>Logs</span>
         </button>
       </nav>
 
       <QuickAddModal />
       <GritVoiceAgent />
+      <PersonalizationSetup />
     </div>
   );
 }

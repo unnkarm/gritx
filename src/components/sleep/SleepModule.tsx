@@ -19,6 +19,7 @@ import { useGrit } from "@/components/layout/GritContext";
 import {
   addDaysToDateKey,
   calculateSleepDurationMinutes,
+  formatLocalizedDate,
   formatDurationMinutes,
   getDateKeyInTimezone,
   getTimeInTimezone,
@@ -298,8 +299,16 @@ export function SleepModule({ initialRecords }: { initialRecords: SleepRecord[] 
               >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono-ui text-sm font-medium text-[var(--text-1)]">
-                      {rec.record_date}
+                    <span
+                      lang={preferences.regional_format}
+                      dir="auto"
+                      className="font-mono-ui text-sm font-medium text-[var(--text-1)]"
+                    >
+                      {formatLocalizedDate(
+                        rec.record_date,
+                        tz,
+                        preferences.regional_format
+                      )}
                     </span>
                     <Badge>{formatDurationMinutes(rec.duration_minutes)}</Badge>
                     {rec.sleep_quality ? <Badge>Quality {rec.sleep_quality}/10</Badge> : null}
@@ -308,7 +317,8 @@ export function SleepModule({ initialRecords }: { initialRecords: SleepRecord[] 
                     ) : null}
                   </div>
                   <div className="font-mono-ui text-xs text-[var(--text-2)]">
-                    {getTimeInTimezone(rec.bedtime, tz)} → {getTimeInTimezone(rec.wake_time, tz)}
+                    {getTimeInTimezone(rec.bedtime, tz, preferences.regional_format)} →{" "}
+                    {getTimeInTimezone(rec.wake_time, tz, preferences.regional_format)}
                     {rec.sleep_latency_minutes !== null
                       ? ` · ${rec.sleep_latency_minutes}m latency`
                       : ""}

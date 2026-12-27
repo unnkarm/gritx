@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   activityCreateSchema,
   mealCreateSchema,
+  settingsUpdateSchema,
   sleepCreateSchema,
   waterCreateSchema,
 } from "../src/lib/validation/schemas";
@@ -51,5 +52,28 @@ describe("API request validation schemas", () => {
         duration_minutes: 45,
       }).success
     ).toBe(true);
+  });
+
+  it("validates regional display and agent preferences", () => {
+    expect(
+      settingsUpdateSchema.safeParse({
+        preferences: {
+          regional_format: "de-DE",
+          timezone: "Europe/Paris",
+          assistant_language: "hi-IN",
+          primary_focus: "sleep",
+          coaching_style: "data_led",
+        },
+      }).success
+    ).toBe(true);
+
+    expect(
+      settingsUpdateSchema.safeParse({
+        preferences: {
+          regional_format: "not_a_locale",
+          timezone: "Not/A_Timezone",
+        },
+      }).success
+    ).toBe(false);
   });
 });

@@ -11,7 +11,11 @@ import {
   type AllTrackingData,
 } from "@/lib/analytics/engine";
 import { findMany, upsertOne } from "@/lib/db/repo";
-import { addDaysToDateKey, getDateKeyInTimezone } from "@/lib/utils/dates";
+import {
+  addDaysToDateKey,
+  getDateKeyInTimezone,
+  getWeekStartDateKey,
+} from "@/lib/utils/dates";
 import type { WeeklyReportRecord, WeeklyReportSnapshot } from "@/types/grit";
 
 export async function loadAllTrackingData(
@@ -65,7 +69,7 @@ export async function getInsightsOverview(userId: string, periodDays = 30) {
     todayKey
   );
 
-  const weekStart = addDaysToDateKey(todayKey, -6);
+  const weekStart = getWeekStartDateKey(todayKey, settings.preferences.week_start);
   const prevWeekStart = addDaysToDateKey(weekStart, -7);
   const prevWeekEnd = addDaysToDateKey(weekStart, -1);
   const currentWeekSnapshot = buildWeeklySnapshot(currentData, weekStart, todayKey);

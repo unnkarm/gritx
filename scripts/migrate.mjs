@@ -37,6 +37,7 @@ async function main() {
       "0002_rls_policies.sql",
       "0003_biology_vault_mcp.sql",
       "0004_rls_biology_vault_mcp.sql",
+      "0005_personalization_preferences.sql",
     ];
     for (const file of files) {
       const sql = fs.readFileSync(

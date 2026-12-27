@@ -99,7 +99,8 @@ export async function POST(req: NextRequest) {
         const result = await askGritIntelligenceWithSarvam(
           parsed.question,
           compactSummary,
-          parsed.languageCode
+          parsed.languageCode ?? settings.preferences.assistant_language,
+          settings.preferences.coaching_style
         );
         return jsonOk(result);
       } catch (err) {
@@ -109,7 +110,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const result = await askGritIntelligenceWithGemini(parsed.question, compactSummary);
+    const result = await askGritIntelligenceWithGemini(
+      parsed.question,
+      compactSummary,
+      parsed.languageCode ?? settings.preferences.assistant_language,
+      settings.preferences.coaching_style
+    );
     return jsonOk(result);
   });
 }

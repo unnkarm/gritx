@@ -3,6 +3,11 @@ import {
   addDaysToDateKey,
   calculateSleepDurationMinutes,
   formatDurationMinutes,
+  formatNumber,
+  formatLocalizedDate,
+  isValidLocale,
+  isValidTimezone,
+  getWeekStartDateKey,
   getDateKeyInTimezone,
   getTimeBasedGreeting,
   toDateTimeLocalValue,
@@ -47,6 +52,24 @@ describe("date and timezone helpers", () => {
   it("adds days cleanly across month boundaries", () => {
     expect(addDaysToDateKey("2026-12-31", 1)).toBe("2027-01-01");
     expect(addDaysToDateKey("2026-03-01", -1)).toBe("2026-02-28");
+  });
+
+  it("formats display dates and numbers for a selected regional format", () => {
+    expect(formatLocalizedDate("2026-12-16", "UTC", "en-US")).toMatch(
+      /Wednesday, December 16/
+    );
+    expect(formatNumber(1234.5, "en-US")).toBe("1,234.5");
+    expect(formatNumber(1234567.5, "en-IN")).toBe("12,34,567.5");
+    expect(formatNumber(1234.5, "de-DE")).toBe("1.234,5");
+    expect(isValidLocale("ar-SA")).toBe(true);
+    expect(isValidLocale("not_a_locale")).toBe(false);
+    expect(isValidTimezone("Europe/Paris")).toBe(true);
+    expect(isValidTimezone("Not/A_Timezone")).toBe(false);
+  });
+
+  it("calculates week boundaries from the selected first day", () => {
+    expect(getWeekStartDateKey("2026-12-27", "sunday")).toBe("2026-12-27");
+    expect(getWeekStartDateKey("2026-12-27", "monday")).toBe("2026-12-21");
   });
 
   it("round-trips datetime-local values in local timezone without shifting", () => {

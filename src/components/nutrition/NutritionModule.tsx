@@ -664,12 +664,18 @@ export function NutritionModule({
                         {meal.category}
                       </span>
                       <span className="font-mono-ui text-xs text-[var(--text-muted)]">
-                        {getTimeInTimezone(meal.logged_at, tz)}
+                        {getTimeInTimezone(
+                          meal.logged_at,
+                          tz,
+                          preferences.regional_format
+                        )}
                       </span>
                       {meal.title ? (
                         <span className="text-sm font-medium">{meal.title}</span>
                       ) : null}
-                      {meal.is_estimate ? <Badge>Estimate</Badge> : null}
+                      {meal.is_estimate || meal.items.some((item) => item.is_estimate) ? (
+                        <Badge>Estimate · review values</Badge>
+                      ) : null}
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="font-mono-ui text-xs text-[var(--text-2)]">

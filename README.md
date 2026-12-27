@@ -46,6 +46,7 @@ Available across the **GRIT Voice Agent** (STT, LLM, TTS + localized sample prom
 
 ## Core Features
 
+- **Personal GRIT Agent** — A skippable setup captures focus, coaching style, units, regional date/number format, week start, timezone, reminder preference, and voice/insight language. The home briefing is grounded in the day's recorded data; voice actions still require confirmation.
 - **GRIT Voice Agent** — Floating multilingual voice drawer (mic orb + text input). Speak a workout, Indian meal, water log, sleep record, or habit completion in any supported language and confirm with one tap.
 - **Fitness & Recovery Habits** — One-click starter habits (`Gym / Strength session`, `8,000+ daily steps`, `2.5 L hydration`, `Hit daily protein target`, `7h+ sleep window`), streaks, 7-day checklists, and 30-day completion heatmaps.
 - **Activity & Movement** — Track gym sessions, strength training, runs, walks, yoga, duration, distance, steps, and intensity.
@@ -135,7 +136,7 @@ GRIT selects storage in this order:
 2. **Direct PostgreSQL** — when `DATABASE_URL` is set.
 3. **PGlite** — embedded local PostgreSQL otherwise (or when `GRIT_FORCE_LOCAL_PG=true`).
 
-For Supabase setup, run `supabase/migrations/0001_initial_schema.sql` and `supabase/migrations/0002_rls_policies.sql` in the SQL editor. For direct PostgreSQL, run `node scripts/migrate.mjs`.
+For Supabase setup, run migrations `0001` through `0005` in order from `supabase/migrations/` in the SQL editor. For direct PostgreSQL, run `node scripts/migrate.mjs`.
 
 ---
 

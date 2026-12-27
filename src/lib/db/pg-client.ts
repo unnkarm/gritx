@@ -11,29 +11,53 @@ export interface SqlExecutor {
 const globalForDb = globalThis as typeof globalThis & {
   __gritPgPool?: Pool;
   __gritPgMigrated?: Promise<void>;
+  __gritPersonalizationMigrated?: Promise<void>;
   __gritPglite?: Promise<PGlite>;
 };
 
-async function runInitialMigration(exec: SqlExecutor): Promise<void> {
+type MigrationExecutor = SqlExecutor | PGlite;
+
+async function runMigration(exec: MigrationExecutor, filename: string): Promise<void> {
+  const migrationPath = path.join(process.cwd(), "supabase", "migrations", filename);
+  const sql = fs.readFileSync(migrationPath, "utf8");
+  if ("exec" in exec && typeof exec.exec === "function") {
+    await exec.exec(sql);
+  } else {
+    await exec.query(sql);
+  }
+}
+
+async function ensurePersonalizationMigration(exec: MigrationExecutor): Promise<void> {
+  if (!globalForDb.__gritPersonalizationMigrated) {
+    globalForDb.__gritPersonalizationMigrated = runMigration(
+      exec,
+      "0005_personalization_preferences.sql"
+    ).catch((err) => {
+      globalForDb.__gritPersonalizationMigrated = undefined;
+      throw err;
+    });
+  }
+  await globalForDb.__gritPersonalizationMigrated;
+}
+
+async function runInitialMigration(exec: MigrationExecutor): Promise<void> {
   const migrations = ["0001_initial_schema.sql", "0003_biology_vault_mcp.sql"];
 
   if (!("exec" in exec)) {
-    // In direct PostgreSQL mode, skip DDL when the latest schema table is already applied.
+    // Existing PostgreSQL databases only need the additive personalization migration.
     const check = await exec.query<{ exists: string | null }>(
       "SELECT to_regclass('public.mcp_tokens')::text AS exists"
     );
-    if (check.rows[0]?.exists) return;
+    if (check.rows[0]?.exists) {
+      await ensurePersonalizationMigration(exec);
+      return;
+    }
   }
 
   for (const filename of migrations) {
-    const migrationPath = path.join(process.cwd(), "supabase", "migrations", filename);
-    const sql = fs.readFileSync(migrationPath, "utf8");
-    if ("exec" in exec && typeof (exec as unknown as PGlite).exec === "function") {
-      await (exec as unknown as PGlite).exec(sql);
-    } else {
-      await exec.query(sql);
-    }
+    await runMigration(exec, filename);
   }
+  await ensurePersonalizationMigration(exec);
 }
 
 async function getPgliteInstance(): Promise<PGlite> {
@@ -49,7 +73,7 @@ async function getPgliteInstance(): Promise<PGlite> {
       fs.mkdirSync(dataDir, { recursive: true });
       const db = new PGlite(dataDir);
       await db.waitReady;
-      await runInitialMigration(db as unknown as SqlExecutor);
+      await runInitialMigration(db);
       return db;
     })();
   }
@@ -75,10 +99,12 @@ export async function getPgExecutor(): Promise<SqlExecutor> {
       });
     }
     await globalForDb.__gritPgMigrated;
+    await ensurePersonalizationMigration(pool);
     return pool;
   }
 
   const pglite = await getPgliteInstance();
+  await ensurePersonalizationMigration(pglite);
   return {
     query: async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => {
       const res = await pglite.query<T>(sql, params);

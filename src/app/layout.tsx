@@ -4,8 +4,9 @@ import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { PwaRegister } from "@/components/layout/PwaRegister";
 
 export const metadata: Metadata = {
-  title: "GRIT",
-  description: "Know yourself. Track your progress. Stay consistent.",
+  title: "GRIT — Your Calm Health Assistant",
+  description:
+    "A private health companion to help you build routines from your real daily data.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [

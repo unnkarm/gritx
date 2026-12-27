@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { SUPPORTED_SARVAM_LANG_CODES } from "@/lib/ai/sarvam-languages";
+import { isValidLocale, isValidTimezone } from "@/lib/utils/dates";
 
 export const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD date");
 export const isoTimestampSchema = z.string().datetime({ offset: true }).or(z.string().min(10));
@@ -222,7 +224,27 @@ export const settingsUpdateSchema = z.object({
   preferences: z
     .object({
       unit_system: z.enum(["metric", "imperial"]).optional(),
-      timezone: z.string().min(1).max(100).optional(),
+      timezone: z
+        .string()
+        .min(1)
+        .max(100)
+        .refine(isValidTimezone, "Enter a valid IANA time zone")
+        .optional(),
+      regional_format: z
+        .string()
+        .min(2)
+        .max(35)
+        .refine(isValidLocale, "Enter a supported regional locale")
+        .optional(),
+      week_start: z.enum(["sunday", "monday"]).optional(),
+      assistant_language: z
+        .string()
+        .max(20)
+        .refine((code) => SUPPORTED_SARVAM_LANG_CODES.has(code), "Unsupported assistant language")
+        .optional(),
+      primary_focus: z.enum(["consistency", "sleep", "nutrition", "movement", "mindfulness", "habits"]).optional(),
+      coaching_style: z.enum(["supportive", "direct", "data_led"]).optional(),
+      onboarding_completed: z.boolean().optional(),
       theme: z.enum(["dark", "light", "system"]).optional(),
       ai_enabled: z.boolean().optional(),
       ai_share_journal: z.boolean().optional(),

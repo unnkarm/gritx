@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/primitives";
 import { MonochromeScatterChart } from "@/components/charts/MonochromeCharts";
 import { useGrit } from "@/components/layout/GritContext";
-import { formatDurationMinutes } from "@/lib/utils/dates";
+import { formatDurationMinutes, formatLocalizedDate } from "@/lib/utils/dates";
 import { getSarvamLanguage, SARVAM_LANGUAGES } from "@/lib/ai/sarvam-languages";
 import type { CorrelationInsight, WeeklyReportRecord, WeeklyReportSnapshot } from "@/types/grit";
 
@@ -40,7 +40,7 @@ const EXAMPLE_QUESTIONS = [
 ];
 
 export function InsightsModule({ initialData }: { initialData: InsightsPayload }) {
-  const { preferences } = useGrit();
+  const { preferences, refreshSettings } = useGrit();
   const [data, setData] = useState<InsightsPayload>(initialData);
   const [selectedCorrelationId, setSelectedCorrelationId] = useState<string | null>(
     initialData.insights[0]?.id ?? null
@@ -50,7 +50,7 @@ export function InsightsModule({ initialData }: { initialData: InsightsPayload }
   // Weekly report + Sarvam Translate / TTS
   const [generatingReport, setGeneratingReport] = useState(false);
   const [reportNotice, setReportNotice] = useState<string | null>(null);
-  const [languageCode, setLanguageCode] = useState("en-IN");
+  const [languageCode, setLanguageCode] = useState(preferences.assistant_language);
   const [translatingReport, setTranslatingReport] = useState(false);
   const [translatedReport, setTranslatedReport] = useState<{
     reportId: string;
@@ -60,6 +60,27 @@ export function InsightsModule({ initialData }: { initialData: InsightsPayload }
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
+
+  const handleLanguageChange = async (next: string) => {
+    const previous = languageCode;
+    setLanguageCode(next);
+    if (next === "en-IN") setTranslatedReport(null);
+    try {
+      const response = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferences: { assistant_language: next } }),
+      });
+      if (!response.ok) {
+        const result = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(result.error || "Could not save the assistant language.");
+      }
+      await refreshSettings();
+    } catch (err) {
+      setLanguageCode(previous);
+      setReportNotice(err instanceof Error ? err.message : "Could not save the assistant language.");
+    }
+  };
 
   const stopSpeech = () => {
     if (audioRef.current) {
@@ -236,7 +257,15 @@ export function InsightsModule({ initialData }: { initialData: InsightsPayload }
     <div className="space-y-8">
       <SectionHeading
         title="Insights"
-        subtitle={`Cross-metric intelligence across ${data.periodStart} to ${data.periodEnd}. Correlation analysis requires at least 5 paired days and never implies causation.`}
+        subtitle={`Cross-metric patterns from ${formatLocalizedDate(
+          data.periodStart,
+          preferences.timezone,
+          preferences.regional_format
+        )} to ${formatLocalizedDate(
+          data.periodEnd,
+          preferences.timezone,
+          preferences.regional_format
+        )}. Correlation analysis requires at least 5 paired days and never implies causation.`}
         action={
           <div className="flex border border-[var(--border)] rounded-[4px] overflow-hidden">
             {[14, 30, 90].map((d) => (
@@ -429,11 +458,7 @@ export function InsightsModule({ initialData }: { initialData: InsightsPayload }
               <select
                 aria-label="Insights language"
                 value={languageCode}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setLanguageCode(next);
-                  if (next === "en-IN") setTranslatedReport(null);
-                }}
+                onChange={(e) => void handleLanguageChange(e.target.value)}
                 className="h-7 px-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-[11px] text-[var(--text-1)] focus:outline-none focus:border-[var(--text-1)] cursor-pointer"
               >
                 {SARVAM_LANGUAGES.map((lang) => (
@@ -512,7 +537,11 @@ export function InsightsModule({ initialData }: { initialData: InsightsPayload }
                     </button>
                   ) : null}
                 </div>
-                <div className="whitespace-pre-wrap leading-relaxed text-[var(--text-1)]">
+                <div
+                  lang={msg.languageCode || "en"}
+                  dir="auto"
+                  className="break-words whitespace-pre-wrap leading-relaxed text-[var(--text-1)]"
+                >
                   {msg.text}
                 </div>
               </div>
@@ -607,7 +636,17 @@ export function InsightsModule({ initialData }: { initialData: InsightsPayload }
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <Badge>
-                {latestReport.week_start} → {latestReport.week_end}
+                {formatLocalizedDate(
+                  latestReport.week_start,
+                  preferences.timezone,
+                  preferences.regional_format
+                )}{" "}
+                →{" "}
+                {formatLocalizedDate(
+                  latestReport.week_end,
+                  preferences.timezone,
+                  preferences.regional_format
+                )}
               </Badge>
               <Badge>
                 {latestReport.ai_generated
@@ -617,7 +656,11 @@ export function InsightsModule({ initialData }: { initialData: InsightsPayload }
             </div>
 
             {displayedNarrative?.overview ? (
-              <p className="font-serif-editorial text-sm text-[var(--text-1)] leading-relaxed">
+              <p
+                lang={languageCode}
+                dir="auto"
+                className="break-words font-serif-editorial text-sm leading-relaxed text-[var(--text-1)]"
+              >
                 {displayedNarrative.overview}
               </p>
             ) : null}

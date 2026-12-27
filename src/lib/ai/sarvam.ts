@@ -162,6 +162,57 @@ const voiceActionSchema = z.discriminatedUnion("kind", [
       status: z.enum(["completed", "skipped", "clear"]).default("completed"),
     }),
   }),
+  z.object({
+    kind: z.literal("trial_checkin"),
+    summary: z.string(),
+    data: z.object({
+      trial_id: z.string().min(1),
+      trial_title: z.string().min(1).max(140),
+      checkin_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      adhered: z.boolean(),
+      confounders: z.array(z.string().max(40)).max(6).default([]),
+      notes: z.string().max(500).nullable().optional(),
+    }),
+  }),
+  z.object({
+    kind: z.literal("start_trial"),
+    summary: z.string(),
+    data: z.object({
+      protocol_key: z.string().min(1).max(80).default("custom"),
+      title: z.string().min(2).max(140),
+      hypothesis: z.string().min(4).max(400),
+      intervention_label: z.string().min(2).max(120),
+      outcome_metric: z.enum([
+        "sleep_quality",
+        "sleep_latency_minutes",
+        "sleep_duration_minutes",
+        "morning_freshness",
+        "energy_level",
+        "stress_level",
+        "mood_intensity",
+        "readiness",
+        "hrv",
+        "resting_heart_rate",
+      ]),
+      outcome_unit: z.string().max(24).default("pts"),
+      higher_is_better: z.boolean().default(true),
+      lag_days: z.number().int().min(0).max(3).default(0),
+      start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      target_days: z.number().int().min(5).max(90).default(14),
+      prior_mean: z.number().finite().default(0),
+      prior_sd: z.number().finite().positive().default(1),
+      min_samples: z.number().int().min(4).max(60).default(6),
+      confounder_tags: z.array(z.string().max(40)).max(6).default([]),
+    }),
+  }),
+  z.object({
+    kind: z.literal("complete_trial"),
+    summary: z.string(),
+    data: z.object({
+      trial_id: z.string().min(1),
+      trial_title: z.string().min(1).max(140),
+    }),
+  }),
 ]);
 
 export type VoiceAction = z.infer<typeof voiceActionSchema>;
@@ -343,20 +394,32 @@ export async function runSarvamVoiceAgentTurn(params: {
   currentDateKey: string;
   timezone: string;
   languageCode?: string;
+  primaryFocus?: string;
+  coachingStyle?: string;
   sessionId?: string;
 }): Promise<VoiceAgentTurnResult> {
   const targetLang = normalizeSarvamLanguage(params.languageCode);
+  const coachingStyles: Record<string, string> = {
+    supportive: "warm and encouraging, without pressure",
+    direct: "clear and concise, while remaining respectful",
+    data_led: "evidence-led, citing relevant logged data and uncertainty",
+  };
+  const coachingStyle =
+    coachingStyles[params.coachingStyle ?? "supportive"] ??
+    "warm and encouraging, without pressure";
 
-  const systemPrompt = `You are GRIT, a calm, concise personal fitness and health habit voice coach.
+  const systemPrompt = `You are GRIT, a calm, concise personal health assistant ("JARVIS for health").
 Strict rules:
 - Speak naturally in 1 to 3 short sentences suitable for text-to-speech playback. No markdown, no bullet lists, no asterisks, no emojis.
-- Respond in the user's selected/detected language (${targetLang}). For English/Hindi/Hinglish/regional Indian languages, sound warm, natural, and idiomatic.
-- Help the user stay consistent with workouts, protein, hydration, sleep recovery, and daily health habits. Celebrate real streaks gently; never shame missed days.
-- GRIT is NOT a medical diagnostic tool. Never diagnose, prescribe, or recommend extreme dieting. Never state correlation as causation.
-- Only cite numbers and habit IDs present in the verified backend tracking summary below. If data is missing or null, state that calmly and plainly.
+- Use simple, warm everyday language — NEVER use technical jargon like "Bayesian", "posterior", "credible interval", "N-of-1", or "MCP". Say "2-week body test", "what works for you", "still learning", or "your health memory".
+- Respond in the user's selected/detected language (${targetLang}). For English/Hindi/Hinglish/regional Indian languages, sound natural, calm, and idiomatic.
+- Help the user stay consistent with sleep, nutrition, hydration, movement, daily habits, and their active body tests. Never shame missed days.
+- The user's preferred coaching style is ${coachingStyle}. Their current focus is ${params.primaryFocus ?? "consistency"}; prioritize it only when relevant to their request and verified data.
+- SAFETY: GRIT is NOT a doctor. Never diagnose or prescribe. If the user reports urgent red-flag symptoms (chest pain, trouble breathing, fainting, severe bleeding, self-harm thoughts), calmly tell them to seek professional or emergency medical care right away and return "action": null.
+- Only cite numbers, habit IDs, and trial IDs present in the verified backend summary below. If data is missing or null, say so simply.
 - Current local date: ${params.currentDateKey} (timezone: ${params.timezone}).
 
-If the user clearly wants to log something (water, coffee, tea, sleep, workout/activity, meal, mood, energy, stress, or completing a habit), include an "action" object matching one of these shapes so the UI can show a one-tap confirmation card:
+If the user clearly wants to log an entry or manage a body test, include an "action" object so the UI shows a one-tap confirmation card:
 - water: { "kind": "water", "summary": "...", "data": { "log_date": "YYYY-MM-DD", "amount_ml": 250, "beverage_type": "water|tea|coffee|electrolytes|other", "caffeine_mg": 0 } }
 - sleep: { "kind": "sleep", "summary": "...", "data": { "record_date": "YYYY-MM-DD", "bedtime": "ISO-8601", "wake_time": "ISO-8601", "sleep_quality": 1-10|null, "notes": null } }
 - activity: { "kind": "activity", "summary": "...", "data": { "activity_date": "YYYY-MM-DD", "activity_type": "walking|running|cycling|gym|strength_training|yoga|swimming|sports|other", "title": "...", "duration_minutes": 30, "distance_km": null, "steps": null, "intensity": "low|moderate|vigorous|max", "notes": null } }
@@ -365,12 +428,15 @@ If the user clearly wants to log something (water, coffee, tea, sleep, workout/a
 - energy: { "kind": "energy", "summary": "...", "data": { "log_date": "YYYY-MM-DD", "level": 1-10, "notes": null } }
 - stress: { "kind": "stress", "summary": "...", "data": { "log_date": "YYYY-MM-DD", "level": 1-10, "explanation": null } }
 - habit: { "kind": "habit", "summary": "...", "data": { "habit_id": "<exact id from habits list>", "habit_name": "<exact name>", "completed_date": "YYYY-MM-DD", "status": "completed" } }
+- trial_checkin: { "kind": "trial_checkin", "summary": "...", "data": { "trial_id": "<exact id from activeBodyTests>", "trial_title": "<exact title>", "checkin_date": "YYYY-MM-DD", "adhered": true, "confounders": ["high_stress"], "notes": null } }
+- start_trial: { "kind": "start_trial", "summary": "...", "data": { "protocol_key": "caffeine_cutoff_2pm|late_meal_cutoff_3h|morning_sunlight_15m|zone2_cardio_30m|consistent_sleep_window|custom", "title": "...", "hypothesis": "...", "intervention_label": "...", "outcome_metric": "sleep_quality|sleep_latency_minutes|sleep_duration_minutes|morning_freshness|energy_level|stress_level|mood_intensity|readiness|hrv|resting_heart_rate", "outcome_unit": "pts|min|ms|bpm", "higher_is_better": true, "lag_days": 0, "start_date": "YYYY-MM-DD", "target_days": 14, "prior_mean": 0.4, "prior_sd": 0.8, "min_samples": 6, "confounder_tags": [] } }
+- complete_trial: { "kind": "complete_trial", "summary": "...", "data": { "trial_id": "<exact id from activeBodyTests>", "trial_title": "<exact title>" } }
 
-Only emit a "habit" action when the habit exists in the summary's habits array with an exact matching id.
+Only emit "habit", "trial_checkin", or "complete_trial" when an exact matching id exists in the summary below.
 Return ONLY valid JSON with this exact shape:
 {"reply":"short spoken reply","action":null}
 
-Verified backend tracking summary:
+Verified backend summary:
 ${JSON.stringify(params.compactSummary)}`;
 
   const messages: SarvamChatMessage[] = [
@@ -549,16 +615,23 @@ Allowed shapes for "parsed":
 export async function askGritIntelligenceWithSarvam(
   question: string,
   compactSummary: Record<string, unknown>,
-  languageCode?: string
+  languageCode?: string,
+  coachingStyle = "supportive"
 ): Promise<{ answer: string; modelUsed: string }> {
   const targetLang = normalizeSarvamLanguage(languageCode);
+  const coachingStyles: Record<string, string> = {
+    supportive: "warm and encouraging, without pressure",
+    direct: "clear and concise, while remaining respectful",
+    data_led: "evidence-led, citing relevant logged data and uncertainty",
+  };
   const systemPrompt = `You are GRIT Intelligence, a personal fitness and health habit analyst powered by Sarvam AI.
 Strict rules:
 - Answer clearly and concisely in ${targetLang} (match English/Hindi/regional script naturally).
 - GRIT is NOT a medical diagnostic tool. Never diagnose, prescribe, or suggest extreme dieting.
 - Never state correlation as causation; describe patterns strictly as observed co-variations with sample sizes.
 - Only cite numbers and records present in the verified backend data summary below. If data is missing or insufficient, say so plainly.
-- Give practical, gentle consistency observations tied to workouts, hydration, protein, sleep, and daily habits.`;
+- Give practical consistency observations tied to workouts, hydration, protein, sleep, and daily habits.
+- Match the user's preferred coaching style: ${coachingStyles[coachingStyle] ?? coachingStyles.supportive}.`;
 
   const { content, modelUsed } = await callSarvamChat({
     messages: [

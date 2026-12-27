@@ -1,5 +1,9 @@
 export type UnitSystem = "metric" | "imperial";
 export type ThemeMode = "dark" | "light" | "system";
+export type RegionalFormat = string;
+export type WeekStart = "sunday" | "monday";
+export type PrimaryFocus = "consistency" | "sleep" | "nutrition" | "movement" | "mindfulness" | "habits";
+export type CoachingStyle = "supportive" | "direct" | "data_led";
 
 export interface Profile {
   id: string;
@@ -18,6 +22,12 @@ export interface UserPreferences {
   user_id: string;
   unit_system: UnitSystem;
   timezone: string;
+  regional_format: RegionalFormat;
+  week_start: WeekStart;
+  assistant_language: string;
+  primary_focus: PrimaryFocus;
+  coaching_style: CoachingStyle;
+  onboarding_completed: boolean;
   theme: ThemeMode;
   ai_enabled: boolean;
   ai_share_journal: boolean;
@@ -403,6 +413,7 @@ export interface TimelineEvent {
   module: "sleep" | "nutrition" | "water" | "activity" | "mind" | "recovery" | "habits";
   title: string;
   detail: string;
+  estimated?: boolean;
   href: string;
 }
 

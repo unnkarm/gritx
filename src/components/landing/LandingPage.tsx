@@ -8,87 +8,87 @@ import { GritLogoMark, GritWordmark } from "@/components/ui/GritLogo";
 const PILLARS = [
   {
     index: "01",
-    title: "Sleep & Recovery",
+    title: "Speak in Your Language",
     description:
-      "Track bedtimes, wake times, latency, awakenings, perceived quality, body metrics, and readiness without fabricated scores.",
+      "Log sleep, meals, workouts, mood, or daily check-ins naturally by voice in English or 10 Indian languages — no typing forms.",
   },
   {
     index: "02",
-    title: "Nutrition & Hydration",
+    title: "Your Health Memory",
     description:
-      "Log meals from a searchable catalog, manual entry, or optional photo estimation alongside water and caffeine intake.",
+      "Bring sleep, steps, heart rate, and blood tests from Apple Health, Garmin, Oura, WHOOP, or Android into one place you own.",
   },
   {
     index: "03",
-    title: "Activity & Movement",
+    title: "2-Week Body Tests",
     description:
-      "Record workouts, duration, distance, steps, and intensity with source fields ready for health imports.",
+      "Test one small change — like skipping tea after 2 PM — while filtering out rough days so you get an honest answer.",
   },
   {
     index: "04",
-    title: "Mind & Journal",
+    title: "What Works for You",
     description:
-      "Capture mood, energy, stress, and private reflections in a quiet, non-judgmental space excluded from AI by default.",
+      "Build a simple personal playbook of habits proven on your own body, with spoken recaps in your native language.",
   },
   {
     index: "05",
-    title: "Habits & Streaks",
+    title: "Calm Daily Brief",
     description:
-      "Build consistent daily and weekly routines with 7-day checklists and 30-day monochrome completion patterns.",
+      "Open GRIT to one quiet 15-second brief about today's sleep, your active test, and what matters most — zero noise.",
   },
   {
     index: "06",
-    title: "Insights & Reports",
+    title: "Share Safely",
     description:
-      "Inspect cross-metric correlations backed by real sample counts and generate calm weekly narrative reports.",
+      "Give a doctor, coach, or AI assistant a view-only summary in English or your language while your private journal stays locked.",
   },
 ];
 
 const SHOWCASE_FAQS = [
   {
-    q: "What is GRIT?",
-    a: "GRIT is a multilingual fitness and health habit operating system. Track workouts, sleep, nutrition, hydration, recovery, mood, and daily streaks in one calm place.",
+    q: "What makes GRIT different from a fitness tracker?",
+    a: "Most trackers stop at charts or trap your history inside one watch. GRIT remembers everything in one place, speaks your language, tests what actually works on your body in simple 2-week runs, and lets you share a clean view-only summary with any doctor or AI.",
   },
   {
-    q: "How does GRIT use Sarvam AI?",
-    a: "GRIT runs four Sarvam AI products end to end across 10 Indian languages plus English: Saaras v4 for voice transcription, Sarvam 105B for coaching and structured logging, Bulbul v4 Flash for spoken replies, and Sarvam Translate for weekly insight reports.",
+    q: "Do I need an Apple Watch, Oura, or WHOOP?",
+    a: "No. GRIT works with just your voice, or you can import history from Apple Health, Garmin, Oura, WHOOP, Health Connect, and lab reports — and switch watches anytime without starting over.",
   },
   {
     q: "Who owns my data?",
-    a: "You do. Every account is isolated with row-level security, journal entries stay out of AI prompts unless you opt in, and full JSON export or deletion is always one click away.",
+    a: "You do. Your private journal stays locked by default, sharing is view-only and revocable in one tap, and downloading a full backup of your health memory is always free.",
   },
 ];
 
 const PREVIEW_TABS = {
   overview: {
-    label: "Overview",
+    label: "Daily Brief",
     metrics: [
-      { label: "SLEEP", value: "7h 42m", note: "Quality 8/10" },
-      { label: "PROTEIN", value: "138 g", note: "Logged today" },
-      { label: "HYDRATION", value: "2.25 L", note: "95 mg caffeine" },
-      { label: "MOVEMENT", value: "52 min", note: "9,420 steps" },
+      { label: "SLEEP", value: "7h 42m", note: "42m above baseline" },
+      { label: "ACTIVE TEST", value: "Day 6 / 14", note: "No chai after 2 PM" },
+      { label: "PROVEN", value: "−21 min", note: "Faster sleep onset" },
+      { label: "PRIVACY", value: "Locked", note: "Journal stays private" },
     ],
-    prompt: "Ask anything about your sleep, nutrition, or mood...",
+    prompt: "Speak in Hindi, Tamil, Telugu, or English — GRIT handles the rest.",
   },
   intelligence: {
-    label: "Intelligence",
+    label: "Playbook",
     metrics: [
-      { label: "SLEEP × MOOD", value: "r = 0.72", note: "n = 14 paired days" },
-      { label: "CAFFEINE × REST", value: "r = -0.51", note: "n = 11 paired days" },
-      { label: "HABITS (30D)", value: "84%", note: "Observational trend" },
-      { label: "REPORT", value: "Weekly", note: "Ready to compile" },
+      { label: "CAFFEINE CUTOFF", value: "94% sure", note: "Proven to help" },
+      { label: "LATE DINNER", value: "Day 4", note: "Still learning" },
+      { label: "LABS SAVED", value: "6 markers", note: "Vitamin D flagged low" },
+      { label: "LISTEN", value: "10 langs", note: "Spoken weekly brief" },
     ],
-    prompt: "How has my sleep quality correlated with energy this month?",
+    prompt: "Read what actually worked for my sleep this month.",
   },
   log: {
-    label: "Quick Log",
+    label: "Share Safely",
     metrics: [
-      { label: "SLEEP", value: "23:10 → 06:52", note: "Parsed naturally" },
-      { label: "BREAKFAST", value: "456 kcal", note: "Estimate · review" },
-      { label: "CHECK-IN", value: "Calm · 8/10", note: "Stress 3/10" },
-      { label: "HABIT", value: "Sunlight", note: "6-day streak" },
+      { label: "DOCTOR BRIEF", value: "Bilingual", note: "EN + native script" },
+      { label: "ACCESS", value: "View only", note: "Turn off anytime" },
+      { label: "JOURNAL", value: "Excluded", note: "Locked by default" },
+      { label: "COMPATIBLE", value: "Any AI", note: "Open read-only link" },
     ],
-    prompt: "I slept at 11:10 PM, woke at 6:52 AM, and had 3 eggs with sourdough.",
+    prompt: "Make a Tamil summary of my sleep and lab results for my doctor.",
   },
 } as const;
 
@@ -146,7 +146,7 @@ export function LandingPage() {
       {/* Floating Top Navigation */}
       <header className="sticky top-0 z-40 pt-4 sm:pt-5 px-4 sm:px-6 pointer-events-none">
         <div
-          className="pointer-events-auto max-w-6xl mx-auto rounded-2xl bg-white/90 backdrop-blur-md px-4 sm:px-8 py-3 sm:py-3.5 ring-1 ring-gray-100/90"
+          className="landing-nav-enter pointer-events-auto max-w-6xl mx-auto rounded-2xl bg-white/90 backdrop-blur-md px-4 sm:px-8 py-3 sm:py-3.5 ring-1 ring-gray-100/90"
           style={{ boxShadow: "0 4px 20px -8px rgba(0, 0, 0, 0.08)" }}
         >
           <div className="flex items-center justify-between gap-4">
@@ -205,7 +205,7 @@ export function LandingPage() {
 
           {mobileMenuOpen ? (
             <div
-              className="md:hidden mt-4 pt-4 border-t border-gray-100 flex flex-col gap-3"
+              className="landing-mobile-menu md:hidden mt-4 pt-4 border-t border-gray-100 flex flex-col gap-3"
               style={{ fontFamily: "Inter, system-ui, -apple-system, sans-serif" }}
             >
               <a
@@ -255,7 +255,7 @@ export function LandingPage() {
         <section className="max-w-6xl mx-auto px-4 sm:px-8 min-h-[calc(100vh-6rem)] flex items-center py-12 sm:py-16 lg:py-20">
           <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
             {/* Left Editorial Column */}
-            <div className="lg:col-span-6 space-y-7">
+            <div className="landing-hero-copy lg:col-span-6 space-y-7">
               <div
                 className="inline-flex items-center"
               >
@@ -271,12 +271,12 @@ export function LandingPage() {
                   fontVariationSettings: '"opsz" 144, "SOFT" 50',
                 }}
               >
-                <span className="block">Know yourself.</span>
+                <span className="block">Health advice,</span>
                 <span
                   className="block italic text-[#1a1a1a] mt-1"
                   style={{ fontVariationSettings: '"opsz" 144, "SOFT" 100' }}
                 >
-                  Stay consistent.
+                  proven on you.
                 </span>
               </h1>
 
@@ -288,9 +288,9 @@ export function LandingPage() {
                   letterSpacing: "-0.003em",
                 }}
               >
-                GRIT brings sleep, nutrition, hydration, activity, mood, recovery, and habits
-                together in <strong className="font-semibold text-[#0a0a0a]">one private system</strong>{" "}
-                — helping you observe patterns across your days without the noise.
+                GRIT is a calm health assistant that speaks your language, brings every watch and
+                lab report together, runs simple 2-week tests on your habits, and remembers{" "}
+                <strong className="font-semibold text-[#0a0a0a]">what actually works for you.</strong>
               </p>
 
               <div className="pt-2 flex flex-wrap items-center gap-6">
@@ -305,7 +305,7 @@ export function LandingPage() {
                     boxShadow: "0 8px 30px rgba(0, 0, 0, 0.2)",
                   }}
                 >
-                  <span>Open GRIT Space</span>
+                  <span>Start your private space</span>
                   <ArrowUpRight className="-translate-y-[1px]" />
                 </Link>
 
@@ -317,7 +317,7 @@ export function LandingPage() {
                     fontSize: "0.86rem",
                   }}
                 >
-                  Explore the OS
+                  See how it works
                 </a>
               </div>
 
@@ -326,44 +326,47 @@ export function LandingPage() {
                 className="pt-6 border-t border-gray-100 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-[#6b7280]"
                 style={{ fontFamily: "'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace" }}
               >
-                <span>01 Sleep</span>
-                <span>02 Nutrition</span>
-                <span>03 Activity</span>
-                <span>04 Mind</span>
-                <span>05 Habits</span>
+                <span>01 Voice</span>
+                <span>02 Memory</span>
+                <span>03 2-Week Tests</span>
+                <span>04 Playbook</span>
+                <span>05 Share Safely</span>
               </div>
             </div>
 
             {/* Animated conversation preview */}
-            <div className="lg:col-span-6 relative flex justify-center lg:justify-end">
+            <div className="landing-hero-visual lg:col-span-6 relative flex justify-center lg:justify-end">
               <div
-                className="w-full max-w-[460px] rounded-[28px] bg-[#f8f8f6] border border-black/[0.06] p-5 sm:p-7"
+                className="landing-hero-card w-full max-w-[460px] rounded-[28px] bg-[#f8f8f6] border border-black/[0.06] p-5 sm:p-7"
                 style={{
                   boxShadow:
                     "0 24px 70px rgba(0, 0, 0, 0.08), 0 6px 20px rgba(0, 0, 0, 0.04)",
                 }}
               >
+                <div className="mb-3 font-mono-ui text-[10px] uppercase tracking-[0.12em] text-[#6b7280]">
+                  Illustrative conversation · Sample data
+                </div>
                 <div className="flex items-center justify-between border-b border-black/[0.08] pb-4">
                   <div className="flex items-center gap-3">
                     <GritLogoMark className="w-9 h-9 rounded-xl" />
                     <div>
-                      <div className="text-base font-medium text-[#111827]">GRIT Intelligence</div>
-                      <div className="text-sm text-[#6b7280]">Your private health companion</div>
+                      <div className="text-base font-medium text-[#111827]">GRIT Assistant</div>
+                      <div className="text-sm text-[#6b7280]">Calm voice · 10 Indian languages</div>
                     </div>
                   </div>
                   <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm text-[#4b5563]">
-                    <span className="h-2 w-2 rounded-full bg-[#57956a]" />
-                    Ready
+                    <span className="landing-status-pulse h-2 w-2 rounded-full bg-[#57956a]" />
+                    Listening
                   </span>
                 </div>
 
                 <div className="space-y-5 pt-5">
                   <div className="landing-chat-message landing-chat-user ml-auto max-w-[88%] rounded-2xl rounded-br-md bg-black px-4 py-3.5 text-base leading-relaxed text-white">
-                    I slept at 11:10 and woke at 6:52. Had eggs and sourdough for breakfast.
+                    Had chai at 5 PM and work ran late. How&apos;s my caffeine test going?
                   </div>
 
                   <div className="landing-chat-typing inline-flex items-center gap-2 rounded-2xl rounded-bl-md bg-white px-4 py-3.5 text-sm text-[#6b7280]">
-                    <span>GRIT is thinking</span>
+                    <span>Checking your memory</span>
                     <span className="flex gap-1" aria-hidden="true">
                       <span className="landing-chat-dot h-1.5 w-1.5 rounded-full bg-[#6b7280]" />
                       <span className="landing-chat-dot h-1.5 w-1.5 rounded-full bg-[#6b7280]" />
@@ -373,23 +376,170 @@ export function LandingPage() {
 
                   <div className="landing-chat-message landing-chat-reply max-w-[92%] rounded-2xl rounded-bl-md bg-white px-4 py-4 text-base leading-relaxed text-[#1f2937]">
                     <p>
-                      That gives you <strong className="font-semibold text-black">7h 42m of sleep</strong>.
-                      I estimate breakfast at <strong className="font-semibold text-black">456 kcal</strong>.
+                      Day 6 saved — I flagged <strong className="font-semibold text-black">late tea</strong> for today.
+                      On clean days you fall asleep <strong className="font-semibold text-black">21 min faster</strong>.
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2 text-sm text-[#4b5563]">
-                      <span className="rounded-lg bg-[#f3f3f1] px-2.5 py-1.5">Sleep · ready to log</span>
-                      <span className="rounded-lg bg-[#f3f3f1] px-2.5 py-1.5">Meal · review estimate</span>
+                      <span className="rounded-lg bg-[#f3f3f1] px-2.5 py-1.5">Body test · updated</span>
+                      <span className="rounded-lg bg-[#f3f3f1] px-2.5 py-1.5">Journal · locked</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="mt-6 flex items-center gap-3 rounded-2xl border border-black/[0.08] bg-white px-4 py-3.5 text-base text-[#8a8a8a]">
-                  <span className="flex-1">Ask about your day...</span>
+                  <span className="flex-1">Speak or ask about your body...</span>
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black text-white" aria-hidden="true">
                     <ArrowUpRight />
                   </span>
                 </div>
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Animated 3-Card Story Stage (Matching Hero Phone Aesthetic) */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-8 pb-16 sm:pb-24">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {/* Card 1: Animated Voice Waveform */}
+            <div
+              className="landing-stage-card rounded-[24px] bg-[#f8f8f6] border border-black/[0.06] p-6 space-y-4"
+              style={{ boxShadow: "0 16px 44px rgba(0, 0, 0, 0.06)" }}
+            >
+              <div className="flex items-center justify-between">
+                <span
+                  className="text-[10px] uppercase tracking-[0.12em] text-[#6b7280]"
+                  style={{ fontFamily: "'IBM Plex Mono', ui-monospace, monospace" }}
+                >
+                  01 · Just Speak
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[11px] text-[#4b5563]">
+                  <span className="landing-status-pulse h-1.5 w-1.5 rounded-full bg-[#57956a]" />
+                  10 langs
+                </span>
+              </div>
+              <h3
+                className="text-2xl font-light text-[#0a0a0a] tracking-[-0.015em]"
+                style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+              >
+                No forms. Just talk.
+              </h3>
+              <div className="h-16 rounded-2xl bg-white border border-black/[0.05] px-5 flex items-center justify-center gap-1.5">
+                {[22, 38, 48, 34, 52, 30, 20].map((h, idx) => (
+                  <span
+                    key={idx}
+                    className="landing-wave-bar w-1.5 rounded-full bg-black"
+                    style={{ height: `${h}px` }}
+                  />
+                ))}
+              </div>
+              <div
+                className="flex flex-wrap gap-1.5 text-[11px] text-[#4b5563]"
+                style={{ fontFamily: "'IBM Plex Mono', ui-monospace, monospace" }}
+              >
+                <span className="rounded-md bg-white px-2 py-1 border border-black/[0.05]">हिन्दी</span>
+                <span className="rounded-md bg-white px-2 py-1 border border-black/[0.05]">தமிழ்</span>
+                <span className="rounded-md bg-white px-2 py-1 border border-black/[0.05]">తెలుగు</span>
+                <span className="rounded-md bg-white px-2 py-1 border border-black/[0.05]">বাংলা</span>
+              </div>
+            </div>
+
+            {/* Card 2: Animated 2-Week Body Test */}
+            <div
+              className="landing-stage-card rounded-[24px] bg-[#f8f8f6] border border-black/[0.06] p-6 space-y-4"
+              style={{ boxShadow: "0 16px 44px rgba(0, 0, 0, 0.06)" }}
+            >
+              <div className="flex items-center justify-between">
+                <span
+                  className="text-[10px] uppercase tracking-[0.12em] text-[#6b7280]"
+                  style={{ fontFamily: "'IBM Plex Mono', ui-monospace, monospace" }}
+                >
+                  02 · 2-Week Body Test
+                </span>
+                <span
+                  className="text-[11px] font-medium text-[#111827]"
+                  style={{ fontFamily: "'IBM Plex Mono', ui-monospace, monospace" }}
+                >
+                  94% sure
+                </span>
+              </div>
+              <h3
+                className="text-2xl font-light text-[#0a0a0a] tracking-[-0.015em]"
+                style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+              >
+                Proof, not guesswork.
+              </h3>
+              <div className="rounded-2xl bg-white border border-black/[0.05] p-4 space-y-2.5">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-xs font-medium text-[#111827]">No tea after 2 PM</span>
+                  <span
+                    className="text-xs text-[#4b5563]"
+                    style={{ fontFamily: "'IBM Plex Mono', ui-monospace, monospace" }}
+                  >
+                    −21 min sleep onset
+                  </span>
+                </div>
+                <div className="relative h-2.5 w-full rounded-full bg-[#f0f0ec] overflow-hidden">
+                  <div className="landing-bar-grow h-full w-[78%] rounded-full bg-black" />
+                </div>
+                <div
+                  className="flex justify-between text-[10px] text-[#6b7280]"
+                  style={{ fontFamily: "'IBM Plex Mono', ui-monospace, monospace" }}
+                >
+                  <span>Day 1</span>
+                  <span>Proven on you · 14 days</span>
+                </div>
+              </div>
+              <p className="text-xs text-[#6b7280] leading-relaxed">
+                Filters out travel, late dinners, and stressful days before calling a result.
+              </p>
+            </div>
+
+            {/* Card 3: Animated Share Safely */}
+            <div
+              className="landing-stage-card rounded-[24px] bg-[#f8f8f6] border border-black/[0.06] p-6 space-y-4"
+              style={{ boxShadow: "0 16px 44px rgba(0, 0, 0, 0.06)" }}
+            >
+              <div className="flex items-center justify-between">
+                <span
+                  className="text-[10px] uppercase tracking-[0.12em] text-[#6b7280]"
+                  style={{ fontFamily: "'IBM Plex Mono', ui-monospace, monospace" }}
+                >
+                  03 · Share Safely
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[11px] text-[#4b5563]">
+                  <span className="landing-status-pulse h-1.5 w-1.5 rounded-full bg-black" />
+                  View only
+                </span>
+              </div>
+              <h3
+                className="text-2xl font-light text-[#0a0a0a] tracking-[-0.015em]"
+                style={{ fontFamily: "'Fraunces', Georgia, serif" }}
+              >
+                Your memory, your rules.
+              </h3>
+              <div className="rounded-2xl bg-white border border-black/[0.05] p-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[#111827]">Proven habits &amp; sleep</span>
+                  <span
+                    className="rounded-md bg-[#f3f3f1] px-2 py-0.5 text-[10px] text-[#111827]"
+                    style={{ fontFamily: "'IBM Plex Mono', ui-monospace, monospace" }}
+                  >
+                    Shared
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-t border-black/[0.05] pt-2">
+                  <span className="text-[#6b7280]">Private journal notes</span>
+                  <span
+                    className="rounded-md bg-black px-2 py-0.5 text-[10px] text-white"
+                    style={{ fontFamily: "'IBM Plex Mono', ui-monospace, monospace" }}
+                  >
+                    Locked
+                  </span>
+                </div>
+              </div>
+              <p className="text-xs text-[#6b7280] leading-relaxed">
+                Send a clean bilingual brief to any doctor or AI assistant — turn it off in one tap.
+              </p>
             </div>
           </div>
         </section>
@@ -599,7 +749,7 @@ export function LandingPage() {
                   Introducing <span className="italic">GRIT</span>
                 </h2>
                 <p className="mt-2 text-sm sm:text-base text-[#4b5563]">
-                  Personal intelligence for everyday consistency.
+                  Your calm health assistant, grounded in what actually works for you.
                 </p>
 
                 {/* Metrics Strip */}
@@ -607,7 +757,7 @@ export function LandingPage() {
                   {activePreview.metrics.map((m) => (
                     <div
                       key={m.label}
-                      className="rounded-xl bg-white border border-black/[0.06] px-4 py-3.5"
+                      className="preview-metric-card rounded-xl bg-white border border-black/[0.06] px-4 py-3.5"
                     >
                       <div
                         className="text-[10px] uppercase tracking-[0.08em] text-[#6b7280]"
@@ -673,7 +823,7 @@ export function LandingPage() {
                           />
                         </button>
                         {isOpen ? (
-                          <p className="mt-2.5 pl-7 text-xs sm:text-sm text-[#4b5563] leading-relaxed">
+                          <p className="landing-faq-answer mt-2.5 pl-7 text-xs sm:text-sm text-[#4b5563] leading-relaxed">
                             {item.a}
                           </p>
                         ) : null}
@@ -705,7 +855,7 @@ export function LandingPage() {
 
           <div className="mt-14 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-12">
             {PILLARS.map((pillar) => (
-              <div key={pillar.index} className="border-t border-gray-200 pt-6">
+              <div key={pillar.index} className="landing-domain-card border-t border-gray-200 pt-6">
                 <div
                   className="text-[11px] text-[#6b7280]"
                   style={{ fontFamily: "'IBM Plex Mono', ui-monospace, monospace" }}
@@ -771,7 +921,7 @@ export function LandingPage() {
             <div className="col-span-2 md:col-span-1">
               <GritWordmark inverted lowercase={false} markClassName="w-7 h-7" />
               <p className="mt-3 text-sm text-[#d6d6d6] leading-relaxed max-w-xs">
-                Personal body-and-mind tracking, without the noise.
+                Your calm health assistant — speaks your language, remembers your body, respects your privacy.
               </p>
             </div>
 

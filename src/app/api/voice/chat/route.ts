@@ -3,6 +3,7 @@ import { z } from "zod";
 import { withAuth, jsonError, jsonOk } from "@/lib/utils/api";
 import { getUserSettings } from "@/lib/services/settings";
 import { getInsightsOverview, loadAllTrackingData } from "@/lib/services/insights";
+import { listTrialsWithStats } from "@/lib/services/trials";
 import { isSarvamConfigured, runSarvamVoiceAgentTurn } from "@/lib/ai/sarvam";
 import { addDaysToDateKey, getDateKeyInTimezone } from "@/lib/utils/dates";
 
@@ -41,9 +42,10 @@ export async function POST(req: NextRequest) {
     const endKey = getDateKeyInTimezone(new Date(), tz);
     const startKey = addDaysToDateKey(endKey, -13);
 
-    const [overview, raw] = await Promise.all([
+    const [overview, raw, trials] = await Promise.all([
       getInsightsOverview(user.id, 14),
       loadAllTrackingData(user.id, startKey, endKey),
+      listTrialsWithStats(user.id),
     ]);
 
     const compactSummary: Record<string, unknown> = {
@@ -51,6 +53,27 @@ export async function POST(req: NextRequest) {
       userName: settings.profile.display_name,
       currentWeek: overview.currentWeekSnapshot,
       previousWeek: overview.previousWeekSnapshot,
+      activeBodyTests: trials
+        .filter((t) => t.status === "active")
+        .map((t) => ({
+          id: t.id,
+          title: t.title,
+          outcome: t.outcome_metric,
+          daysLogged: t.checkins.length,
+          targetDays: t.target_days,
+          status: t.posterior.verdict,
+          likelihoodHelpsPct: Math.round(t.posterior.probabilityHelps * 100),
+          estimatedChange: `${t.posterior.posteriorMean >= 0 ? "+" : ""}${t.posterior.posteriorMean} ${t.outcome_unit}`,
+        })),
+      provenPlaybook: trials
+        .filter((t) => t.status === "completed")
+        .map((t) => ({
+          title: t.title,
+          verdict: t.posterior.verdict,
+          estimatedChange: `${t.posterior.posteriorMean >= 0 ? "+" : ""}${t.posterior.posteriorMean} ${t.outcome_unit}`,
+          likelihoodHelpsPct: Math.round(t.posterior.probabilityHelps * 100),
+          summary: t.verdict_summary_en,
+        })),
       recentSleep: raw.sleep.slice(0, 7).map((s) => ({
         date: s.record_date,
         durationMinutes: s.duration_minutes,
@@ -114,7 +137,9 @@ export async function POST(req: NextRequest) {
       compactSummary,
       currentDateKey: endKey,
       timezone: tz,
-      languageCode: parsed.languageCode,
+      languageCode: parsed.languageCode ?? settings.preferences.assistant_language,
+      primaryFocus: settings.preferences.primary_focus,
+      coachingStyle: settings.preferences.coaching_style,
       sessionId: parsed.sessionId ?? user.id,
     });
 
@@ -122,7 +147,7 @@ export async function POST(req: NextRequest) {
       reply: result.reply,
       action: result.action,
       modelUsed: result.modelUsed,
-      languageCode: parsed.languageCode ?? "en-IN",
+      languageCode: parsed.languageCode ?? settings.preferences.assistant_language,
     });
   });
 }

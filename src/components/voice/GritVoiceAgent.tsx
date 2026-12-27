@@ -2,9 +2,11 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, Send, Square, Volume2, VolumeX, X, Check, Globe } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils/cn";
 import { useGrit } from "@/components/layout/GritContext";
+import { AudioReactiveOrb } from "@/components/ui/AudioReactiveOrb";
+import { playMicroChime, startAudioAmplitudeMeter } from "@/lib/utils/motion";
 import type { VoiceAction } from "@/lib/ai/sarvam";
 import { getSarvamLanguage, SARVAM_LANGUAGES } from "@/lib/ai/sarvam-languages";
 
@@ -67,6 +69,30 @@ async function saveVoiceAction(action: VoiceAction): Promise<void> {
         status: action.data.status,
       }),
     });
+  } else if (action.kind === "trial_checkin") {
+    res = await fetch(`/api/trials/${action.data.trial_id}/checkin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        checkin_date: action.data.checkin_date,
+        adhered: action.data.adhered,
+        confounders: action.data.confounders ?? [],
+        notes: action.data.notes ?? null,
+        source: "voice",
+      }),
+    });
+  } else if (action.kind === "start_trial") {
+    res = await fetch("/api/trials", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(action.data),
+    });
+  } else if (action.kind === "complete_trial") {
+    res = await fetch(`/api/trials/${action.data.trial_id}/complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
   } else {
     res = await fetch("/api/mind", {
       method: "POST",
@@ -83,35 +109,51 @@ async function saveVoiceAction(action: VoiceAction): Promise<void> {
 
 export function GritVoiceAgent() {
   const router = useRouter();
-  const { preferences } = useGrit();
+  const pathname = usePathname();
+  const { preferences, refreshSettings } = useGrit();
 
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<AgentState>("idle");
   const [autoSpeak, setAutoSpeak] = useState(true);
-  const [selectedLanguage, setSelectedLanguage] = useState<string>("en-IN");
+  const [selectedLanguage, setSelectedLanguage] = useState<string>(preferences.assistant_language);
   const [status, setStatus] = useState<VoiceStatus | null>(null);
   const [messages, setMessages] = useState<VoiceMessage[]>([]);
   const [inputText, setInputText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [amplitude, setAmplitude] = useState<number>(0);
+  const stopMeterRef = useRef<(() => void) | null>(null);
 
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem("grit.voiceLanguage");
-      if (saved && SARVAM_LANGUAGES.some((l) => l.code === saved)) {
-        setSelectedLanguage(saved);
-      }
-    } catch {
-      // Ignore storage access errors
+  const stopAudioMeter = useCallback(() => {
+    if (stopMeterRef.current) {
+      stopMeterRef.current();
+      stopMeterRef.current = null;
     }
+    setAmplitude(0);
   }, []);
 
-  const handleLanguageChange = (code: string) => {
+  useEffect(() => {
+    setSelectedLanguage(preferences.assistant_language);
+  }, [preferences.assistant_language]);
+
+  const handleLanguageChange = async (code: string) => {
+    const previousLanguage = selectedLanguage;
     setSelectedLanguage(code);
     try {
-      window.localStorage.setItem("grit.voiceLanguage", code);
-    } catch {
-      // Ignore storage access errors
+      const response = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferences: { assistant_language: code } }),
+      });
+      if (!response.ok) {
+        const result = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(result.error || "Could not update the assistant language.");
+      }
+      await refreshSettings();
+      setError(null);
+    } catch (err) {
+      setSelectedLanguage(previousLanguage);
+      setError(err instanceof Error ? err.message : "Could not update the assistant language.");
     }
   };
 
@@ -128,6 +170,7 @@ export function GritVoiceAgent() {
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
 
   const stopPlayback = useCallback(() => {
+    stopAudioMeter();
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.src = "";
@@ -137,14 +180,15 @@ export function GritVoiceAgent() {
       URL.revokeObjectURL(audioUrlRef.current);
       audioUrlRef.current = null;
     }
-  }, []);
+  }, [stopAudioMeter]);
 
   const stopMicStream = useCallback(() => {
+    stopAudioMeter();
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       mediaStreamRef.current = null;
     }
-  }, []);
+  }, [stopAudioMeter]);
 
   useEffect(() => {
     return () => {
@@ -157,6 +201,18 @@ export function GritVoiceAgent() {
     if (!open) return;
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, state, open]);
+
+  useEffect(() => {
+    const onOpenVoice = (e: Event) => {
+      const detail = (e as CustomEvent<{ prompt?: string }>).detail;
+      setOpen(true);
+      if (detail?.prompt) {
+        setInputText(detail.prompt);
+      }
+    };
+    window.addEventListener("grit:open-voice", onOpenVoice);
+    return () => window.removeEventListener("grit:open-voice", onOpenVoice);
+  }, []);
 
   useEffect(() => {
     if (!open || status !== null) return;
@@ -191,6 +247,7 @@ export function GritVoiceAgent() {
         audioUrlRef.current = url;
         const audio = new Audio(url);
         audioRef.current = audio;
+        stopMeterRef.current = startAudioAmplitudeMeter(audio, setAmplitude);
         audio.onended = () => {
           stopPlayback();
           setState("idle");
@@ -292,6 +349,8 @@ export function GritVoiceAgent() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
+      stopMeterRef.current = startAudioAmplitudeMeter(stream, setAmplitude);
+      playMicroChime("wake");
 
       const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
         ? "audio/webm;codecs=opus"
@@ -382,10 +441,12 @@ export function GritVoiceAgent() {
     setError(null);
     try {
       await saveVoiceAction(action);
+      playMicroChime("confirm");
       setMessages((prev) =>
         prev.map((m) => (m.id === msgId ? { ...m, actionSaved: true } : m))
       );
       window.dispatchEvent(new CustomEvent("grit:data-updated"));
+      window.dispatchEvent(new CustomEvent("grit:beam-update", { detail: { kind: action.kind } }));
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save entry.");
@@ -407,8 +468,8 @@ export function GritVoiceAgent() {
 
   return (
     <>
-      {/* Floating Voice Orb Trigger */}
-      {!open ? (
+      {/* Floating Voice Orb Trigger (hidden on Home where the centered orb lives) */}
+      {!open && pathname !== "/" ? (
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -496,36 +557,16 @@ export function GritVoiceAgent() {
             </div>
           ) : null}
 
-          {/* Central Pulsing Orb */}
-          <div className="py-5 px-4 border-b border-[var(--border)] flex flex-col items-center justify-center gap-3 bg-[var(--bg)]">
-            <div className="relative flex items-center justify-center">
-              {state === "listening" || state === "speaking" || state === "thinking" ? (
-                <span
-                  aria-hidden="true"
-                  className="absolute h-20 w-20 rounded-full border border-[var(--text-1)]/30 animate-ping"
-                />
-              ) : null}
-              <button
-                type="button"
-                onClick={handleOrbClick}
-                disabled={state === "transcribing" || state === "thinking"}
-                aria-label={state === "listening" ? "Stop listening" : "Start voice command"}
-                className={cn(
-                  "relative h-16 w-16 rounded-full border flex items-center justify-center transition-all duration-300 cursor-pointer disabled:opacity-60",
-                  state === "listening"
-                    ? "bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] scale-105"
-                    : state === "speaking"
-                      ? "bg-[var(--surface-2)] text-[var(--text-1)] border-[var(--text-1)]"
-                      : "bg-[var(--surface-1)] text-[var(--text-1)] border-[var(--border-strong)] hover:border-[var(--text-1)]"
-                )}
-              >
-                {state === "listening" || state === "speaking" ? (
-                  <Square className="w-5 h-5 fill-current" />
-                ) : (
-                  <Mic className="w-5 h-5" />
-                )}
-              </button>
-            </div>
+          {/* Central Audio-Reactive Orb */}
+          <div className="py-5 px-4 border-b border-[var(--border)] flex flex-col items-center justify-center gap-2.5 bg-[var(--bg)]">
+            <AudioReactiveOrb
+              state={state}
+              amplitude={amplitude}
+              size="lg"
+              onClick={handleOrbClick}
+              disabled={state === "transcribing" || state === "thinking"}
+              ariaLabel={state === "listening" ? "Stop listening" : "Start voice command"}
+            />
             <div className="font-mono-ui text-[11px] text-[var(--text-2)]">{stateLabel}</div>
           </div>
 
@@ -569,7 +610,13 @@ export function GritVoiceAgent() {
                       : "bg-[var(--surface-2)] text-[var(--text-1)] border-[var(--border)]"
                   )}
                 >
-                  <div>{msg.text}</div>
+                  <div
+                    lang={msg.languageCode}
+                    dir="auto"
+                    className="break-words whitespace-pre-wrap"
+                  >
+                    {msg.text}
+                  </div>
                   {msg.languageCode && msg.languageCode !== "en-IN" ? (
                     <div
                       className={cn(
@@ -583,11 +630,21 @@ export function GritVoiceAgent() {
                 </div>
 
                 {msg.action ? (
-                  <div className="w-full max-w-[92%] border border-[var(--border-strong)] bg-[var(--bg)] rounded-[4px] p-2.5 space-y-2">
+                  <div
+                    className={cn(
+                      "w-full max-w-[92%] border border-[var(--border-strong)] bg-[var(--bg)] rounded-[4px] p-2.5 space-y-2 transition-all",
+                      msg.actionSaved && "action-beam-confirmed border-[var(--border)] bg-[var(--surface-2)]/60"
+                    )}
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono-ui text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                         Ready to log · {msg.action.kind}
                       </span>
+                      {msg.action.kind === "meal" ? (
+                        <span className="font-mono-ui text-[9px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                          Estimate · review before saving
+                        </span>
+                      ) : null}
                       {msg.languageCode ? (
                         <span className="font-mono-ui text-[9px] text-[var(--text-muted)]">
                           {msg.languageCode}

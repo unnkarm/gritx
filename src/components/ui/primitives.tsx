@@ -7,12 +7,21 @@ export function Surface({
   children,
   className,
   elevated = false,
+  onPointerMove,
   ...props
 }: React.HTMLAttributes<HTMLDivElement> & { elevated?: boolean }) {
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+    onPointerMove?.(e);
+  };
+
   return (
     <div
+      onPointerMove={handlePointerMove}
       className={cn(
-        "border border-[var(--border)] rounded-[4px]",
+        "grit-specular border border-[var(--border)] rounded-[4px]",
         elevated ? "bg-[var(--surface-2)]" : "bg-[var(--surface-1)]",
         className
       )}
@@ -176,7 +185,7 @@ export function ProgressBar({
       </div>
       <div className="h-[3px] w-full bg-[var(--surface-2)] overflow-hidden">
         <div
-          className="h-full bg-[var(--text-1)] transition-all duration-300"
+          className="h-full bg-[var(--text-1)] transition-[width] duration-700 ease-out"
           style={{ width: `${max ? pct : 0}%` }}
         />
       </div>
