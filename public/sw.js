@@ -1,4 +1,4 @@
-const CACHE_NAME = "grit-shell-v4";
+const CACHE_NAME = "grit-shell-v5";
 const SHELL_ASSETS = [
   "/manifest.webmanifest",
   "/offline.html",
@@ -27,16 +27,17 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/_next/")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(() => caches.match("/offline.html"))
+      fetch(request).catch(async () => (await caches.match("/offline.html")) || Response.error())
     );
     return;
   }
 
   event.respondWith(
-    fetch(request).catch(() => caches.match(request))
+    fetch(request).catch(async () => (await caches.match(request)) || Response.error())
   );
 });
